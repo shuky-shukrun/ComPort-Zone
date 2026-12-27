@@ -281,3 +281,7 @@ class FakeUdpTransport(FakeSerialTransport):
 
     def default_matcher(self):
         return DatagramMatcher()
+
+
+class FakeUsbTmcTransport(FakeUdpTransport):
+    kind = "usbtmc"

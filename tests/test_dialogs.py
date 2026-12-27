@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
@@ -406,13 +407,37 @@ class DialogExtractionTests(unittest.TestCase):
             dialog.deleteLater()
             self.qt.processEvents()
 
+    def test_usbtmc_discovery_and_manual_selection(self) -> None:
+        from ComPort_Zone.raw_transport import TransportError
+        from ComPort_Zone.transports import EndpointInfo, UsbTmcTransportAdapter
+
+        dialog = ConnectionSettingsDialog(app_module.SerialProfile(), [])
+        try:
+            dialog.connection_type_combo.setCurrentText("USBTMC")
+            resource = "USB0::1::2::SN::INSTR"
+            with patch.object(UsbTmcTransportAdapter, "list_endpoints", return_value=[EndpointInfo(resource, resource)]):
+                dialog.usbtmc_refresh.click()
+            self.assertEqual(dialog.profile(), app_module.UsbTmcProfile(resource))
+            manual = "USB0::1::2::MANUAL::INSTR"
+            dialog.usbtmc_resource_combo.setEditText(manual)
+            dialog.usbtmc_timeout_spin.setValue(1250)
+            dialog.usbtmc_read_all.setChecked(True)
+            with patch.object(UsbTmcTransportAdapter, "list_endpoints", side_effect=TransportError("Install NI-VISA")):
+                dialog.usbtmc_refresh.click()
+            self.assertIn("NI-VISA", dialog.usbtmc_hint.text())
+            self.assertEqual(dialog.profile(), app_module.UsbTmcProfile(manual, "LF", 1250, True))
+        finally:
+            dialog.reject()
+            dialog.deleteLater()
+            self.qt.processEvents()
+
     def test_connection_settings_dialog_offers_every_transport_kind(self) -> None:
         dialog = ConnectionSettingsDialog(app_module.SerialProfile(port="COM1"), [])
         try:
             combo = dialog.connection_type_combo
             self.assertEqual(
                 [combo.itemData(index) for index in range(combo.count())],
-                ["serial", "lan", "udp"],
+                ["serial", "lan", "udp", "usbtmc"],
             )
             # The raw-TCP kind is stored as "lan" (frozen by settings files
             # already on disk) but must never be *shown* as "LAN": TCP and UDP
@@ -420,7 +445,7 @@ class DialogExtractionTests(unittest.TestCase):
             # of the protocol and read as a third category beside UDP.
             self.assertEqual(
                 [combo.itemText(index) for index in range(combo.count())],
-                ["Serial", "TCP", "UDP"],
+                ["Serial", "TCP", "UDP", "USBTMC"],
             )
         finally:
             dialog.reject()

@@ -7,7 +7,7 @@ from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
 from PySide6.QtWidgets import QMenu, QStyle, QTabBar, QTabWidget, QToolButton, QWidget
 
 from ..icons import set_button_icon
-from ..models import LanProfile, SerialProfile, TerminalSessionState, UdpProfile
+from ..models import LanProfile, SerialProfile, TerminalSessionState, UdpProfile, UsbTmcProfile
 
 
 class TextBufferLike(Protocol):
@@ -26,7 +26,7 @@ class ComboBoxLike(Protocol):
 
 
 class TerminalTabLike(Protocol):
-    profile: SerialProfile | LanProfile | UdpProfile
+    profile: SerialProfile | LanProfile | UdpProfile | UsbTmcProfile
     terminal: TextBufferLike
     command_input: LineEditLike
     mode_combo: ComboBoxLike

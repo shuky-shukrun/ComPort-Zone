@@ -26,6 +26,7 @@ from . import (
     transport_kinds,
     transports,
     udp_core,
+    usbtmc_core,
     version_check,
 )
 
@@ -47,5 +48,6 @@ __all__ = [
     "transport_kinds",
     "transports",
     "udp_core",
+    "usbtmc_core",
     "version_check",
 ]

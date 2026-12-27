@@ -8,6 +8,7 @@ from ..transports import (
     TransportEvent,
     TransportProfile,
     UdpTransportAdapter,
+    UsbTmcTransportAdapter,
     create_transport_adapter,
 )
 
@@ -19,5 +20,6 @@ __all__ = [
     "TransportEvent",
     "TransportProfile",
     "UdpTransportAdapter",
+    "UsbTmcTransportAdapter",
     "create_transport_adapter",
 ]

@@ -40,8 +40,8 @@ class TransportKindTests(unittest.TestCase):
     def test_persisted_kinds_are_frozen(self) -> None:
         """Renaming a key silently orphans every settings.json already on
         disk — there is no migration path, only a compatibility gate."""
-        self.assertEqual(TRANSPORT_KIND_ORDER, ("serial", "lan", "udp"))
-        self.assertEqual(set(TRANSPORT_KINDS), {"serial", "lan", "udp"})
+        self.assertEqual(TRANSPORT_KIND_ORDER, ("serial", "lan", "udp", "usbtmc"))
+        self.assertEqual(set(TRANSPORT_KINDS), {"serial", "lan", "udp", "usbtmc"})
         for kind, info in TRANSPORT_KINDS.items():
             self.assertEqual(info.kind, kind)
 

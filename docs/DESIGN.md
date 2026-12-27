@@ -14,10 +14,10 @@ Keep this document current when ownership, flows, settings shape, or extension p
 
 ## Product Summary
 
-ComPort Zone is a PySide6 desktop app for working with serial COM-port devices, raw TCP endpoints, and UDP endpoints. The app supports:
+ComPort Zone is a PySide6 desktop app for working with serial COM-port devices, raw TCP endpoints, UDP endpoints, and USBTMC instruments. The app supports:
 
 - Multiple terminal tabs.
-- Serial, TCP, and UDP connection settings and reconnect behavior.
+- Serial, TCP, UDP, and USBTMC connection settings.
 - Integrated `TX> ` terminal prompt with text and hex send modes.
 - Timestamped terminal output, search, copy, conversion helpers, and logging.
 - Command-file editing, validation, syntax highlighting, autocomplete, find/replace, and execution.
@@ -31,7 +31,7 @@ ComPort Zone is a PySide6 desktop app for working with serial COM-port devices, 
 - Restored workspace tabs across app launches.
 - Manual and default-on launch-time GitHub release checks, showing the release notes of every version being skipped, with clickable release-page links.
 
-Serial, raw TCP, and UDP are implemented transports today, and the design keeps a transport abstraction so future transports can be added without rewriting UI flows.
+Serial, raw TCP, UDP, and USBTMC share the transport adapter interface.
 
 ## Current High-Level Shape
 
@@ -56,6 +56,8 @@ flowchart TD
     TerminalCtl --> Transport["transports.py\nTransportAdapter"]
     Transport --> Serial["serial_core.py\nSerialClient"]
     Transport --> Lan["lan_core.py\nLanClient"]
+    Transport --> Udp["udp_core.py\nUdpClient"]
+    Transport --> USB["usbtmc_core.py\nUsbTmcClient"]
 
     Editor --> EditorCore["command_editor_core.py\nEditor state helpers"]
     Editor --> Highlight["command_editor_highlighting.py\nSyntax highlighting"]
@@ -108,9 +110,10 @@ Rules:
 | Terminal behavior | `terminal_session_controller.py` | Send/run/log/event decisions, pause buffering, batch runner coordination. |
 | Terminal rendering | `terminal_view.py` | QTextEdit insertion, rendered event plans, terminal search highlighting. |
 | Terminal input widget | `widgets.py` | `IntegratedTerminalEdit` prompt/draft editing, protected transcript behavior, autocomplete navigation, and font-wheel forwarding. |
-| Transport abstraction | `transports.py` | `TransportAdapter`, transport events, serial/TCP/UDP adapters. |
+| Transport abstraction | `transports.py` | `TransportAdapter`, transport events, serial/TCP/UDP/USBTMC adapters. |
 | Serial implementation | `serial_core.py` | Serial port list/connect/read/write/reconnect behavior. |
 | Raw TCP implementation | `lan_core.py` | Raw TCP client connect/read/write/reconnect behavior. Module keeps its `lan` name because the persisted transport kind does. |
+| USBTMC implementation | `usbtmc_core.py` | PyVISA IVI backend, USB INSTR discovery, and one worker for writes and solicited reads. |
 | UDP implementation | `udp_core.py` | Connectionless datagram client; whole-datagram framing, no reconnect. |
 | Command editor UI | `command_editor.py` | Command-file editor tab/dialog UI and editor-specific wiring. |
 | Command editor internals | `command_editor_core.py`, `command_editor_highlighting.py`, `command_search.py` | Editor state, highlighting, find/replace. |
@@ -536,7 +539,7 @@ Transport rules:
 
 Dialogs in `ui/dialogs/*` should be focused and reusable:
 
-- `connection.py`: serial, TCP, and UDP connection settings dialog.
+- `connection.py`: serial, TCP, UDP, and USBTMC connection settings dialog.
 - `quick_actions.py`: quick command/file edit and import option dialogs.
 - `app_settings_transfer.py`: app settings import/export choice.
 - `command_palette.py`: command palette.
@@ -596,7 +599,7 @@ Done foundations:
 - Command editor core, search, highlighting, command-file services, and run-target coordination are extracted.
 - Settings service, workspace state, workspace settings controller, app settings controller are extracted.
 - Settings storage now saves atomically, can fall back to `settings.json.bak`, and declares minimum-compatible schema metadata for upgrade/downgrade safety.
-- Transport abstraction foundation exists with serial, raw TCP, and UDP adapters.
+- Transport abstraction foundation exists with serial, raw TCP, UDP, and USBTMC adapters.
 - Shared drawer collapsed state, selected page, and resized width are synchronized across terminal and embedded command-file editor tabs.
 
 Remaining design work:

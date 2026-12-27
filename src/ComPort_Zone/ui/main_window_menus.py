@@ -451,7 +451,7 @@ class MainWindowMenuBuilder:
         if state is not None:
             self._dtr_action.setChecked(state[0])
             self._rts_action.setChecked(state[1])
-        self._auto_reconnect_action.setEnabled(has_session)
+        self._auto_reconnect_action.setEnabled(has_session and hasattr(session.profile, "auto_reconnect"))
         self._auto_reconnect_action.setChecked(
             bool(has_session and getattr(session.profile, "auto_reconnect", False))
         )

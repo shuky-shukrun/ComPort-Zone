@@ -8,7 +8,9 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QLabel,
     QLineEdit,
+    QPushButton,
     QSpinBox,
     QStackedWidget,
     QVBoxLayout,
@@ -21,25 +23,30 @@ from ...models import (
     LanProfile,
     SerialProfile,
     UdpProfile,
+    UsbTmcProfile,
 )
+from ...raw_transport import TransportError
+from ...transports import UsbTmcTransportAdapter
 from ...transport_kinds import TRANSPORT_KIND_ORDER, transport_kind_info
 from ...widgets import ChevronComboBox
 
 COMMON_BAUD_RATES = ["9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600"]
 
 
-def _kind_of(profile: SerialProfile | LanProfile | UdpProfile) -> str:
+def _kind_of(profile: SerialProfile | LanProfile | UdpProfile | UsbTmcProfile) -> str:
     if isinstance(profile, LanProfile):
         return "lan"
     if isinstance(profile, UdpProfile):
         return "udp"
+    if isinstance(profile, UsbTmcProfile):
+        return "usbtmc"
     return "serial"
 
 
 class ConnectionSettingsDialog(QDialog):
     def __init__(
         self,
-        profile: SerialProfile | LanProfile | UdpProfile,
+        profile: SerialProfile | LanProfile | UdpProfile | UsbTmcProfile,
         ports: list[dict[str, str]],
         parent=None,
         *,
@@ -47,6 +54,7 @@ class ConnectionSettingsDialog(QDialog):
         serial_profile: SerialProfile | None = None,
         lan_profile: LanProfile | None = None,
         udp_profile: UdpProfile | None = None,
+        usbtmc_profile: UsbTmcProfile | None = None,
         ports_supplier: Callable[[], list[dict[str, str]]] | None = None,
     ) -> None:
         super().__init__(parent)
@@ -58,6 +66,7 @@ class ConnectionSettingsDialog(QDialog):
         serial_profile = serial_profile or (profile if isinstance(profile, SerialProfile) else SerialProfile())
         lan_profile = lan_profile or (profile if isinstance(profile, LanProfile) else LanProfile())
         udp_profile = udp_profile or (profile if isinstance(profile, UdpProfile) else UdpProfile())
+        usbtmc_profile = usbtmc_profile or (profile if isinstance(profile, UsbTmcProfile) else UsbTmcProfile())
 
         self.connection_type_combo = ChevronComboBox(self)
         for kind in TRANSPORT_KIND_ORDER:
@@ -161,10 +170,38 @@ class ConnectionSettingsDialog(QDialog):
         udp_form.addRow("Reply timeout", self.udp_timeout_spin)
         # No auto-reconnect checkbox: UDP has no connection to lose.
 
+        usbtmc_widget = QWidget(self)
+        usb_form = QFormLayout(usbtmc_widget)
+        self.usbtmc_resource_combo = ChevronComboBox(self)
+        self.usbtmc_resource_combo.setEditable(True)
+        self.usbtmc_resource_combo.setEditText(usbtmc_profile.endpoint())
+        self.usbtmc_resource_combo.lineEdit().setPlaceholderText("USB0::…::INSTR")
+        self.usbtmc_refresh = QPushButton("Find USBTMC instruments", self)
+        self.usbtmc_refresh.clicked.connect(self.refresh_usbtmc)
+        self.usbtmc_hint = QLabel("Use NI-VISA to find an instrument or paste its VISA resource name.", self)
+        self.usbtmc_hint.setWordWrap(True)
+        self.usbtmc_line_ending_combo = ChevronComboBox(self)
+        self.usbtmc_line_ending_combo.addItems(LINE_ENDINGS.keys())
+        self.usbtmc_line_ending_combo.setCurrentText(usbtmc_profile.line_ending)
+        self.usbtmc_timeout_spin = QSpinBox(self)
+        self.usbtmc_timeout_spin.setRange(1, 60000)
+        self.usbtmc_timeout_spin.setSuffix(" ms")
+        self.usbtmc_timeout_spin.setValue(usbtmc_profile.timeout_ms)
+        self.usbtmc_read_all = QCheckBox("Read after every write", self)
+        self.usbtmc_read_all.setChecked(usbtmc_profile.read_after_write)
+        self.usbtmc_read_all.setToolTip("By default only SCPI queries such as *IDN? request a reply.")
+        usb_form.addRow("VISA resource", self.usbtmc_resource_combo)
+        usb_form.addRow("", self.usbtmc_refresh)
+        usb_form.addRow(self.usbtmc_hint)
+        usb_form.addRow("Line ending", self.usbtmc_line_ending_combo)
+        usb_form.addRow("I/O timeout", self.usbtmc_timeout_spin)
+        usb_form.addRow("", self.usbtmc_read_all)
+
         self.connection_stack = QStackedWidget(self)
         self.connection_stack.addWidget(serial_widget)
         self.connection_stack.addWidget(lan_widget)
         self.connection_stack.addWidget(udp_widget)
+        self.connection_stack.addWidget(usbtmc_widget)
         self._connection_type_changed()
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -233,6 +270,23 @@ class ConnectionSettingsDialog(QDialog):
             QTimer.singleShot(0, self.port_combo.showPopup)
         return True
 
+    def refresh_usbtmc(self) -> None:
+        combo = self.usbtmc_resource_combo
+        selected = combo.currentText().strip()
+        try:
+            resources = UsbTmcTransportAdapter().list_endpoints()
+        except TransportError as exc:
+            self.usbtmc_hint.setText(str(exc))
+            return
+        combo.clear()
+        combo.addItems([item.id for item in resources])
+        if selected:
+            combo.setCurrentText(selected)
+        self.usbtmc_hint.setText(
+            f"Found {len(resources)} USBTMC instrument(s)." if resources
+            else "No USBTMC instruments found. Check the cable and NI MAX."
+        )
+
     def refresh_ports(self) -> bool:
         if self.transport_kind() != "serial" or self._ports_supplier is None:
             return False
@@ -245,7 +299,14 @@ class ConnectionSettingsDialog(QDialog):
     def transport_kind(self) -> str:
         return str(self.connection_type_combo.currentData() or "serial")
 
-    def profile(self) -> SerialProfile | LanProfile | UdpProfile:
+    def profile(self) -> SerialProfile | LanProfile | UdpProfile | UsbTmcProfile:
+        if self.transport_kind() == "usbtmc":
+            return UsbTmcProfile(
+                resource=self.usbtmc_resource_combo.currentText().strip(),
+                line_ending=self.usbtmc_line_ending_combo.currentText(),
+                timeout_ms=self.usbtmc_timeout_spin.value(),
+                read_after_write=self.usbtmc_read_all.isChecked(),
+            )
         if self.transport_kind() == "udp":
             return UdpProfile(
                 host=self.udp_host_input.text().strip(),

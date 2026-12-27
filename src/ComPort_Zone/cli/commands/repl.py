@@ -96,7 +96,7 @@ def _build_completer(history_entries: list[str]) -> WordCompleter:
 @endpoint_flags
 @click.pass_context
 def repl_command(ctx: click.Context, **endpoint_flag_values: Any) -> None:
-    """Open an interactive prompt against the configured serial, TCP, or UDP endpoint."""
+    """Open an interactive prompt against the configured serial, TCP, UDP, or USBTMC endpoint."""
     output: CliOutput = ctx.obj["output"]
     settings = load_app_settings(ctx.obj.get("config_path"))
     endpoint = require_cli_endpoint(ctx, settings, endpoint_flag_values)

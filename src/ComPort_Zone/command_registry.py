@@ -266,8 +266,8 @@ COMMAND_SPECS: tuple[CommandSpec, ...] = (
         shortcut="Ctrl+,",
         icon="cog",
         palette_title="Connection Settings",
-        palette_subtitle="Open serial COM port, TCP, or UDP endpoint settings",
-        palette_keywords="settings connection serial lan tcp port baud parity stop bits flow control",
+        palette_subtitle="Open serial, TCP, UDP, or USBTMC connection settings",
+        palette_keywords="settings connection serial lan tcp udp usbtmc visa port baud parity stop bits flow control",
     ),
     CommandSpec(
         "serial.refresh_ports",

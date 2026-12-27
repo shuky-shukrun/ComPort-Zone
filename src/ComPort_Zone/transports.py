@@ -7,10 +7,11 @@ from queue import Queue
 from typing import Any, Protocol, runtime_checkable
 
 from .lan_core import LanClient
-from .models import LanProfile, SerialProfile, UdpProfile
+from .models import LanProfile, SerialProfile, UdpProfile, UsbTmcProfile
 from .port_channel import NORMAL, LineMatcher, Matcher, PortChannel, SerialEvent, TxResult
 from .serial_core import SerialClient
 from .udp_core import UdpClient
+from .usbtmc_core import UsbTmcClient
 
 
 @dataclass(slots=True)
@@ -48,6 +49,13 @@ class TransportProfile:
     def from_udp_profile(cls, profile: UdpProfile) -> "TransportProfile":
         return cls(kind="udp", settings=profile.to_dict())
 
+    @classmethod
+    def from_usbtmc_profile(cls, profile: UsbTmcProfile) -> "TransportProfile":
+        return cls(kind="usbtmc", settings=profile.to_dict())
+
+    def to_usbtmc_profile(self) -> UsbTmcProfile:
+        return UsbTmcProfile.from_dict(self.settings)
+
     def to_serial_profile(self) -> SerialProfile:
         return SerialProfile.from_dict(self.settings)
 
@@ -74,16 +82,16 @@ class TransportAdapter(Protocol):
     def default_matcher(self) -> Matcher: ...
 
     def connect(
-        self, profile: TransportProfile | SerialProfile | LanProfile | UdpProfile
+        self, profile: TransportProfile | SerialProfile | LanProfile | UdpProfile | UsbTmcProfile
     ) -> bool: ...
 
     def disconnect(self) -> None: ...
 
     def send_text(
         self, text: str, line_ending_override: str | None = None, *, source: str = ""
-    ) -> None: ...
+    ) -> Future[TxResult]: ...
 
-    def send_bytes(self, data: bytes, *, source: str = "") -> None: ...
+    def send_bytes(self, data: bytes, *, source: str = "") -> Future[TxResult]: ...
 
     def query_text(
         self,
@@ -163,7 +171,7 @@ class _ClientAdapter:
         source: str = "",
         priority: int = NORMAL,
         quiet_read: float = 0.0,
-    ) -> None:
+    ) -> Future[TxResult]:
         # Forward optional kwargs only when set so plain sends keep the
         # legacy two-arg call shape some test stubs are written against.
         kwargs: dict[str, Any] = {}
@@ -182,7 +190,7 @@ class _ClientAdapter:
         source: str = "",
         priority: int = NORMAL,
         quiet_read: float = 0.0,
-    ) -> None:
+    ) -> Future[TxResult]:
         kwargs: dict[str, Any] = {}
         if source:
             kwargs["source"] = source
@@ -264,7 +272,24 @@ class SerialTransportAdapter(_ClientAdapter):
         return True
 
 
-class LanTransportAdapter(_ClientAdapter):
+class _SignalFreeAdapter(_ClientAdapter):
+    def set_dtr(self, value: bool) -> bool:
+        return False
+
+    def set_rts(self, value: bool) -> bool:
+        return False
+
+    def send_break(self, duration: float = 0.25) -> bool:
+        return False
+
+    def signal_state(self) -> tuple[bool, bool] | None:
+        return None
+
+    def supports_signals(self) -> bool:
+        return False
+
+
+class LanTransportAdapter(_SignalFreeAdapter):
     kind = "lan"
 
     def __init__(self, client: LanClient | None = None) -> None:
@@ -282,23 +307,8 @@ class LanTransportAdapter(_ClientAdapter):
             profile = profile.to_lan_profile()
         return self.client.connect(profile)
 
-    def set_dtr(self, value: bool) -> bool:
-        return False
 
-    def set_rts(self, value: bool) -> bool:
-        return False
-
-    def send_break(self, duration: float = 0.25) -> bool:
-        return False
-
-    def signal_state(self) -> tuple[bool, bool] | None:
-        return None
-
-    def supports_signals(self) -> bool:
-        return False
-
-
-class UdpTransportAdapter(_ClientAdapter):
+class UdpTransportAdapter(_SignalFreeAdapter):
     kind = "udp"
 
     def __init__(self, client: UdpClient | None = None) -> None:
@@ -316,26 +326,33 @@ class UdpTransportAdapter(_ClientAdapter):
             profile = profile.to_udp_profile()
         return self.client.connect(profile)
 
-    def set_dtr(self, value: bool) -> bool:
-        return False
 
-    def set_rts(self, value: bool) -> bool:
-        return False
+class UsbTmcTransportAdapter(_SignalFreeAdapter):
+    kind = "usbtmc"
 
-    def send_break(self, duration: float = 0.25) -> bool:
-        return False
+    def __init__(self, client: UsbTmcClient | None = None) -> None:
+        super().__init__(client or UsbTmcClient())
 
-    def signal_state(self) -> tuple[bool, bool] | None:
-        return None
+    def list_endpoints(self) -> list[EndpointInfo]:
+        return [EndpointInfo(id=name, label=name) for name in self.client.list_resources()]
 
-    def supports_signals(self) -> bool:
-        return False
+    @property
+    def last_error(self) -> str:
+        return self.client.last_error
+
+    def connect(self, profile: TransportProfile | UsbTmcProfile) -> bool:
+        if isinstance(profile, TransportProfile) and profile.kind == self.kind:
+            profile = profile.to_usbtmc_profile()
+        if not isinstance(profile, UsbTmcProfile):
+            raise ValueError("USBTMC transport requires a USBTMC profile.")
+        return self.client.connect(profile)
 
 
 _ADAPTERS = {
     "serial": SerialTransportAdapter,
     "lan": LanTransportAdapter,
     "udp": UdpTransportAdapter,
+    "usbtmc": UsbTmcTransportAdapter,
 }
 
 

@@ -207,6 +207,14 @@ def _wait_for_capture(
                 return True, value, int((time.monotonic() - start) * 1000)
 
 
+def _check_usbtmc_send(transport, sent) -> None:
+    # Do not disconnect while a command file's final VISA write is still queued.
+    if getattr(transport, "kind", None) == "usbtmc":
+        result = sent.result()
+        if not result.ok:
+            raise RuntimeError(result.error or "USBTMC reply timed out.")
+
+
 def run_command_file(
     transport: TransportAdapter,
     steps: list[BatchTemplateStep],
@@ -465,7 +473,8 @@ def run_command_file(
                             return outcome
                         continue
                     try:
-                        transport.send_bytes(data)
+                        sent = transport.send_bytes(data)
+                        _check_usbtmc_send(transport, sent)
                     except Exception as exc:
                         outcome = _handle_send_failure(step.line_number, f"SEND failed: {exc}")
                         if outcome is not None:
@@ -477,7 +486,8 @@ def run_command_file(
                     )
                 else:
                     try:
-                        transport.send_text(str(step.payload))
+                        sent = transport.send_text(str(step.payload))
+                        _check_usbtmc_send(transport, sent)
                     except Exception as exc:
                         outcome = _handle_send_failure(step.line_number, f"SEND failed: {exc}")
                         if outcome is not None:
@@ -494,7 +504,8 @@ def run_command_file(
 
             if step.kind == "hex":
                 try:
-                    transport.send_bytes(step.payload)
+                    sent = transport.send_bytes(step.payload)
+                    _check_usbtmc_send(transport, sent)
                 except Exception as exc:
                     outcome = _handle_send_failure(step.line_number, f"HEX send failed: {exc}")
                     if outcome is not None:

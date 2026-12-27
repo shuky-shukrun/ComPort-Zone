@@ -40,6 +40,7 @@ CORE_SUBMODULES = (
     "transport_kinds",
     "transports",
     "udp_core",
+    "usbtmc_core",
     "version_check",
 )
 

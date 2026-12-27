@@ -19,8 +19,7 @@ comport-zone send --help
 
 ## Connection Targets
 
-The connect-using commands support serial COM ports, raw TCP endpoints, and
-UDP endpoints:
+The following commands support serial COM ports, raw TCP, UDP and USBTMC. Passive `listen` is limited to serial, TCP and UDP.
 
 - `send`
 - `hex`
@@ -50,7 +49,7 @@ comport-zone send ping --udp-host 127.0.0.1 --udp-port 5025 --line-ending LF
 
 `--port` always means a serial COM port. `--host`, `--tcp-port`, and
 `--tcp-timeout` select raw TCP; `--udp-host`, `--udp-port`, and `--udp-timeout`
-select UDP. Flags from two different transports cannot be combined in the same
+select UDP. `--usbtmc` selects a VISA USB instrument. Flags from two different transports cannot be combined in the same
 command (exit code 2).
 
 When no explicit endpoint flags are supplied, the CLI uses the default
@@ -63,7 +62,7 @@ file and built-in profile defaults.
 | Flag | Meaning |
 | --- | --- |
 | `--line-ending none|CR|LF|CRLF` | Line ending appended by text sends. |
-| `--auto-reconnect` / `--no-auto-reconnect` | Reconnect preference on the profile. Accepted and ignored for UDP. |
+| `--auto-reconnect` / `--no-auto-reconnect` | Reconnect preference on the profile. Ignored for UDP and USBTMC. |
 
 ### Serial Flags
 
@@ -112,7 +111,29 @@ follow from UDP having no connection:
 - Pointing at a port nobody is listening on does not close the session — the
   resulting ICMP port-unreachable is ignored, as UDP requires.
 
-Useful endpoint environment variables are:
+### USBTMC Flags
+
+Follow the [NI-VISA setup instructions](../README.md#usbtmc-instruments-with-ni-visa), then copy the full resource name from the list. Replace the sample value below with your instrument.
+
+```powershell
+comport-zone ports list --usbtmc
+$instrument = "USB0::0x1234::0x5678::SN123::INSTR"
+comport-zone send "*IDN?" --usbtmc $instrument
+comport-zone repl --usbtmc $instrument --usbtmc-timeout 3000
+comport-zone run measurements.cpz --usbtmc $instrument
+```
+
+| Flag | Effect |
+| --- | --- |
+| `--usbtmc RESOURCE` | Select a USB INSTR resource. Optional interface numbers are supported. |
+| `--usbtmc-timeout MS` | Set the VISA I/O timeout from 1 to 60000 ms. The default is 2000 ms. |
+| `--usbtmc-read-all` / `--no-usbtmc-read-all` | Read after every write or return to automatic SCPI query detection. |
+
+Text defaults to LF. A one-shot `send` or `hex` with `--expect` or a positive `--read-after` also requests a reply for a command without a query marker. Set `--expect-timeout` separately for a slow response. A plain query timeout returns exit code 1. An unmet `--expect` returns 11. The REPL accepts `/set usbtmc`, `/set usbtmc-timeout`, and `/set line-ending`. Use `/reconnect` to apply changes. USBTMC opens the selected resource once and ignores `--wait`.
+
+### Endpoint environment variables
+
+These override saved values for the selected transport.
 
 | Variable | Target |
 | --- | --- |
@@ -121,6 +142,8 @@ Useful endpoint environment variables are:
 | `COMPORTZONE_HOST` | TCP host. |
 | `COMPORTZONE_TCP_PORT` | TCP port. |
 | `COMPORTZONE_TCP_TIMEOUT_MS` | TCP timeout. |
+| `COMPORTZONE_USBTMC_RESOURCE` | USBTMC VISA resource name. |
+| `COMPORTZONE_USBTMC_TIMEOUT_MS` | USBTMC I/O timeout. |
 | `COMPORTZONE_UDP_HOST` | UDP host. |
 | `COMPORTZONE_UDP_PORT` | UDP port. |
 | `COMPORTZONE_UDP_TIMEOUT_MS` | UDP reply-wait window. |
@@ -236,7 +259,7 @@ comport-zone ports list
 comport-zone ports info COM3
 ```
 
-`ports` is serial-only because TCP and UDP endpoints are supplied explicitly.
+Use `comport-zone ports list --usbtmc` to list VISA USB instruments. `ports info` takes a COM port.
 
 ### `send`
 

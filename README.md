@@ -21,7 +21,7 @@ ComPort Zone is built for the work that happens on a bench: bringing up a new bo
 
 - **Terminal-first** — a structured, color-coded terminal with an integrated `TX>` prompt, timestamps, search, and history.
 - **Built for repetition** — save commands, star favorites, and codify sequences into runnable command files with waits and response checks.
-- **Serial and network** — RS-232 / USB-serial COM ports, raw TCP endpoints, and UDP endpoints share the same workflow.
+- **Connections** — use RS-232 or USB-serial COM ports, raw TCP, UDP, or [USBTMC instruments](#usbtmc-instruments-with-ni-visa).
 - **One tool, two faces** — a polished PySide6 desktop app and a `comport-zone` CLI that share the same settings.
 
 ## Features
@@ -82,6 +82,21 @@ UDP is client-only and connectionless: a reply is one whole datagram, so devices
 <img src="docs/media/comport-zone-connection.png" alt="The connection settings dialog for a serial port" width="540">
 </div>
 
+### USBTMC instruments with NI-VISA
+
+Use **USBTMC** for a USB Test and Measurement instrument that exposes a VISA resource ending in `::INSTR`. If the instrument appears as a COM port, choose **Serial**.
+
+1. Install [NI-VISA](https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html) on the Windows PC. ComPort Zone includes the PyVISA Python interface. The native VISA driver is a separate installation. For an existing source checkout, rerun `.\setup_dev.bat` to install the Python dependency.
+2. Connect the instrument and select its USBTMC mode if the instrument offers several USB modes. Check that NI Measurement & Automation Explorer (NI MAX) shows the device under **Devices and Interfaces**. Close any open test panel before connecting.
+3. In a terminal tab, open **Connection Settings**, choose **USBTMC**, and click **Find USBTMC instruments**. Select the resource with the correct serial number, or paste its full name from NI MAX, for example `USB0::0x1234::0x5678::SN123::INSTR`.
+4. Start with **LF** and a **2000 ms** I/O timeout. Click **OK**. For an instrument that supports SCPI identification, send `*IDN?` in Text mode. Look for its manufacturer and model in the reply.
+
+ComPort Zone requests one complete VISA message after a SCPI query such as `MEAS:VOLT?`. Ordinary commands send without waiting for a reply. If your instrument responds to every command, enable **Read after every write**. This also works with Hex Bytes, which sends exactly the bytes you enter. Text mode adds the selected line ending once. Replies can contain embedded newlines or end without a newline.
+
+If the list is empty, check the cable and USB mode in NI MAX. A `USB…::RAW` interface requires a different protocol. If a query times out, check the command and line ending in the instrument manual, then increase the timeout for slow measurements. A timeout leaves the session open. If an idle instrument disappears from Windows or VISA discovery, the tab normally changes to **Closed** within about a second. This check sends no commands. Some instruments keep their USB interface visible when you switch to another connection. In that case the tab can stay open until an I/O operation fails. To resume, restore the USB connection and click **Connect**. USBTMC has no automatic retry or passive listening.
+
+For automation, see [USBTMC CLI flags and examples](docs/CLI_REFERENCE.md#usbtmc-flags).
+
 ### Keyboard-first, with a command palette
 
 Press **Ctrl+Shift+P** to jump to any action — connect, run a command file, split the workspace, open settings — without leaving the keyboard. Six built-in themes (including ComPort Zone Dark/Light, VS Code Dark, and Windows Terminal) and adjustable terminal fonts let you make it yours.
@@ -92,7 +107,7 @@ Press **Ctrl+Shift+P** to jump to any action — connect, run a command file, sp
 
 ### A headless CLI
 
-Everything that matters for automation is scriptable. `comport-zone` shares the GUI's settings and exposes ports, one-shot sends, listening, command-file runs, quick libraries, history, and an interactive REPL — with stable exit codes for CI. The connect-using commands take a **serial COM port** (`--port`), a **raw TCP endpoint** (`--host` / `--tcp-port`), or a **UDP endpoint** (`--udp-host` / `--udp-port`); each transport has its own flags so they never collide.
+Everything that matters for automation is scriptable. `comport-zone` shares the GUI's settings and exposes ports, one-shot sends, listening, command-file runs, quick libraries, history, and an interactive REPL — with stable exit codes for CI. The connect-using commands take a **serial COM port** (`--port`), a **raw TCP endpoint** (`--host` / `--tcp-port`), a **UDP endpoint** (`--udp-host` / `--udp-port`), or a **USBTMC resource** (`--usbtmc`).
 
 ```powershell
 comport-zone send "*IDN?" --port COM6 --read-after 500
@@ -101,7 +116,7 @@ comport-zone listen --host 192.168.1.50 --tcp-port 5025 --timestamps --duration 
 comport-zone send ping --udp-host 192.168.1.50 --udp-port 5025 --expect PONG
 ```
 
-See [`docs/CLI_REFERENCE.md`](docs/CLI_REFERENCE.md) for the full command, flag, and exit-code reference (serial and raw TCP), plus a TCP echo-server smoke test.
+See [`docs/CLI_REFERENCE.md`](docs/CLI_REFERENCE.md) for the full command, flag, and exit-code reference and local TCP and UDP smoke tests.
 
 ## Getting started
 

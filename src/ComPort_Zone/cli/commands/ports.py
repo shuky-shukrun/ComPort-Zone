@@ -13,6 +13,8 @@ from typing import Any
 import click
 from serial.tools import list_ports
 
+from ...core.raw_transport import TransportError
+from ..transports import make_usbtmc_transport
 from ..exit_codes import ExitCode
 from ..output import CliOutput
 
@@ -54,14 +56,23 @@ def _collect_ports() -> list[dict[str, Any]]:
 
 @click.group("ports")
 def ports_group() -> None:
-    """List and inspect serial ports."""
+    """List serial ports and USBTMC instruments."""
 
 
 @ports_group.command("list")
+@click.option("--usbtmc", is_flag=True, help="List USBTMC instruments using NI-VISA.")
 @click.pass_context
-def ports_list(ctx: click.Context) -> None:
-    """List available COM ports."""
+def ports_list(ctx: click.Context, usbtmc: bool) -> None:
+    """List available COM ports or USBTMC instruments."""
     output: CliOutput = ctx.obj["output"]
+    if usbtmc:
+        try:
+            endpoints = make_usbtmc_transport().list_endpoints()
+        except TransportError as exc:
+            output.error(str(exc), code=ExitCode.GENERIC_ERROR)
+            ctx.exit(int(ExitCode.GENERIC_ERROR))
+        output.table([{"resource": item.id} for item in endpoints], columns=["resource"])
+        return
     rows = _collect_ports()
     output.table(rows, columns=_LIST_COLUMNS)
 

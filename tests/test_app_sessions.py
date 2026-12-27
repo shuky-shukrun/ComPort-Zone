@@ -2120,6 +2120,64 @@ class AppSessionTests(unittest.TestCase):
             self.qt.processEvents()
             settings_path.unlink(missing_ok=True)
 
+    def test_usbtmc_idle_removal_updates_connection_ui(self) -> None:
+        from ComPort_Zone.raw_transport import UsbTmcRawTransport
+
+        path = Path(__file__).with_name("_tmp_settings_usbtmc_removal.json")
+        profile = app_module.UsbTmcProfile("USB0::1::2::SN::INSTR")
+        state = TerminalSessionState(title="Meter", transport_kind="usbtmc", usbtmc=profile)
+        settings = AppSettings(restored_tabs=[state], check_for_updates_on_launch=False)
+        self.assertTrue(SettingsService(SettingsStore(path)).save(settings))
+        self.enterContext(mock.patch.object(app_module, "default_config_path", return_value=path))
+        self.enterContext(mock.patch.object(UsbTmcRawTransport, "PRESENCE_INTERVAL_S", 0.01))
+        manager = self.enterContext(mock.patch("pyvisa.ResourceManager")).return_value
+        manager.list_resources.return_value = [profile.resource]
+        window = app_module.MainWindow()
+        try:
+            session = window.current_session()
+            session.toggle_connection()
+            self.assertEqual(session.connection_state(), "connected")
+            manager.list_resources.return_value = []
+            for _ in range(100):
+                QTest.qWait(20)
+                if session.connection_state() == "closed":
+                    break
+            self.assertEqual(session.connection_state(), "closed")
+            self.assertEqual(session.connection_button.text(), "Connect")
+            self.assertIn("Closed | USBTMC", window.connection_status_label.text())
+            self.assertFalse(session.to_state().connected_on_launch)
+            manager.open_resource.return_value.write_raw.assert_not_called()
+        finally:
+            for session in window.iter_sessions():
+                session.shutdown()
+            window.deleteLater()
+            self.qt.processEvents()
+
+    def test_usbtmc_restores_and_saves_as_active_transport(self) -> None:
+        path = Path(__file__).with_name("_tmp_settings_usbtmc.json")
+        profile = app_module.UsbTmcProfile("USB0::1::2::SN::INSTR", timeout_ms=750)
+        state = TerminalSessionState(title="Meter", transport_kind="usbtmc", usbtmc=profile)
+        settings = AppSettings(restored_tabs=[state], check_for_updates_on_launch=False)
+        self.assertTrue(SettingsService(SettingsStore(path)).save(settings))
+        with mock.patch.object(app_module, "default_config_path", return_value=path):
+            window = app_module.MainWindow()
+            try:
+                session = window.current_session()
+                self.assertEqual(session.profile, profile)
+                self.assertIn(f"USBTMC {profile.resource}", session.connection_status_text())
+                self.assertFalse(session.supports_signals())
+                self.assertFalse(session.transport.is_connected)
+                window.save_settings()
+                loaded = AppSettings.from_dict(json.loads(path.read_text(encoding="utf-8")))
+                self.assertEqual(loaded.transport_kind, "usbtmc")
+                self.assertEqual(loaded.usbtmc, profile)
+                self.assertEqual(loaded.restored_tabs[0].usbtmc, profile)
+            finally:
+                for session in window.iter_sessions():
+                    session.shutdown()
+                window.deleteLater()
+                self.qt.processEvents()
+
     def test_udp_status_labels_and_settings_round_trip(self) -> None:
         settings_path = Path(__file__).with_name("_tmp_settings_udp_session.json")
         settings_path.unlink(missing_ok=True)

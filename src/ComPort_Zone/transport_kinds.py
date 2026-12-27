@@ -1,7 +1,7 @@
 """One table of everything a transport kind is *called*.
 
 The kind discriminator itself is a bare string — ``"serial"``, ``"lan"``,
-``"udp"`` — because it is persisted in settings.json and there is no migration
+``"udp"``, ``"usbtmc"`` — because it is persisted in settings.json and there is no migration
 path (see ``settings_service.settings_from_payload``, which gates but never
 upgrades). What used to be scattered were the ~15 ``"TCP" if kind == "lan" else
 "COM port"`` label ternaries in the UI and the lone ``"transport": "tcp"``
@@ -27,7 +27,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True, slots=True)
 class TransportKindInfo:
     kind: str
-    """Persisted discriminator: ``"serial"`` | ``"lan"`` | ``"udp"``."""
+    """Persisted discriminator: ``"serial"`` | ``"lan"`` | ``"udp"`` | ``"usbtmc"``."""
 
     ui_label: str
     """Name shown in the connection-type combo and endpoint hints."""
@@ -56,7 +56,7 @@ class TransportKindInfo:
     sanctioned place the internal ``"lan"`` becomes the user-facing ``"tcp"``."""
 
     datagram: bool
-    """True when one read yields one whole message rather than a byte stream."""
+    """True for connectionless datagram transports."""
 
 
 SERIAL = TransportKindInfo(
@@ -100,14 +100,28 @@ UDP = TransportKindInfo(
     datagram=True,
 )
 
+USBTMC = TransportKindInfo(
+    kind="usbtmc",
+    ui_label="USBTMC",
+    short_label="USBTMC",
+    status_prefix="USBTMC",
+    no_endpoint_label="No instrument",
+    no_endpoint_selected="No USBTMC instrument selected",
+    set_endpoint_action="Set Instrument",
+    choose_hint="Choose a USBTMC VISA resource.",
+    rx_transport="usbtmc",
+    datagram=False,
+)
+
 TRANSPORT_KINDS: dict[str, TransportKindInfo] = {
     SERIAL.kind: SERIAL,
     LAN.kind: LAN,
     UDP.kind: UDP,
+    USBTMC.kind: USBTMC,
 }
 
 #: Order the connection-type combo is built in.
-TRANSPORT_KIND_ORDER: tuple[str, ...] = (SERIAL.kind, LAN.kind, UDP.kind)
+TRANSPORT_KIND_ORDER: tuple[str, ...] = (SERIAL.kind, LAN.kind, UDP.kind, USBTMC.kind)
 
 
 def transport_kind_info(kind: str) -> TransportKindInfo:
@@ -126,6 +140,7 @@ __all__ = [
     "TRANSPORT_KINDS",
     "TRANSPORT_KIND_ORDER",
     "UDP",
+    "USBTMC",
     "TransportKindInfo",
     "is_transport_kind",
     "transport_kind_info",

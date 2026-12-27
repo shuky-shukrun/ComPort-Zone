@@ -3,9 +3,9 @@
 A :class:`RawTransport` knows how to open/close a link and move raw bytes
 in both directions — nothing else. It has **no** reader thread, no event
 queue, no request/response notion. The single owner of a raw transport is
-the :class:`~ComPort_Zone.port_channel.PortChannel`, whose reader thread is
-the only caller of :meth:`RawTransport.read` and whose worker thread is the
-only caller of :meth:`RawTransport.write`. That single-owner rule is what
+the :class:`~ComPort_Zone.port_channel.PortChannel`. Its worker writes all
+payloads and reads solicited VISA replies. For streaming transports a separate
+reader thread handles inbound traffic. That single-owner rule is what
 makes serial and LAN behave identically and is the foundation of the
 structural request/response correlation in the channel above.
 
@@ -14,14 +14,17 @@ Qt-free by design (re-exported through ``core/raw_transport.py``).
 
 from __future__ import annotations
 
+import re
 import socket
+import sys
+import time
 from threading import Event, Lock
-from typing import Callable, Protocol
+from typing import Any, Callable, NamedTuple, Protocol
 
 import serial
 from serial import SerialException
 
-from .models import LanProfile, SerialProfile, UdpProfile
+from .models import LanProfile, SerialProfile, UdpProfile, UsbTmcProfile
 
 # Reader-thread block granularity. ``read()`` blocks at most this long when
 # the wire is idle, so the channel's reader stays responsive to shutdown.
@@ -445,3 +448,170 @@ class UdpRawTransport:
         # Instead short-circuit the next read and let the in-flight one expire
         # on the read tick (50 ms) — well inside PortChannel.stop()'s 1.5 s join.
         self._cancelled.set()
+
+
+# PyVISA shares the resource manager across sessions. Close each instrument
+# individually. Closing the manager would invalidate other open tabs.
+VisaManagerFactory = Callable[[], Any]
+_USB_INSTR = re.compile(r"USB\d*::[^:\s]+::[^:\s]+::[^:]+(?:::\d+)?::INSTR", re.I)
+
+
+def visa_manager():
+    try:
+        import pyvisa
+    except ImportError as exc:
+        raise TransportError("Install PyVISA to use USBTMC.") from exc
+    try:
+        return pyvisa.ResourceManager("@ivi")
+    except Exception as exc:
+        raise TransportError(f"Cannot load VISA. Install NI-VISA for this system. {exc}") from exc
+
+
+def list_usbtmc_resources(manager_factory: VisaManagerFactory = visa_manager) -> list[str]:
+    try:
+        resources = manager_factory().list_resources("USB?*::INSTR")
+    except TransportError:
+        raise
+    except Exception as exc:
+        raise TransportError(f"USBTMC discovery failed: {exc}") from exc
+    return sorted(name for name in resources if _USB_INSTR.fullmatch(name))
+
+
+class _UsbIdentity(NamedTuple):
+    board: str
+    instance: str
+    interface: str
+
+
+def _usb_identity(name: str) -> _UsbIdentity:
+    """Match decimal/hex IDs and optional board/interface zero consistently."""
+    from pyvisa.rname import ResourceName
+
+    def number(value: str) -> int:
+        return int(value, 16 if value.lower().startswith("0x") else 10)
+
+    try:
+        usb = ResourceName.from_string(name)
+        vendor = number(usb.manufacturer_id)
+        product = number(usb.model_code)
+        instance = rf"USB\VID_{vendor:04X}&PID_{product:04X}\{usb.serial_number.upper()}"
+        return _UsbIdentity(usb.board, instance, usb.usb_interface_number)
+    except (ValueError, AttributeError):
+        # A driver may accept a spelling that PyVISA cannot parse.
+        return _UsbIdentity(name.upper(), "", "")
+
+
+def _windows_usb_present(instance: str) -> bool | None:
+    """Check a precise USB instance even if VISA caches an open resource."""
+    if sys.platform != "win32" or not instance:
+        return None
+    import ctypes
+
+    try:
+        node = ctypes.c_ulong()
+        # CM_LOCATE_DEVNODE_NORMAL excludes unplugged (phantom) devices.
+        status = ctypes.windll.cfgmgr32.CM_Locate_DevNodeW(ctypes.byref(node), instance, 0)
+    except (AttributeError, OSError):
+        return None
+    if status == 0:  # CR_SUCCESS
+        return True
+    if status == 0x0D:  # CR_NO_SUCH_DEVNODE
+        return False
+    return None
+
+
+class UsbTmcRawTransport:
+    """One VISA session. Only the channel worker may request a USB IN transfer."""
+
+    PRESENCE_INTERVAL_S = 0.5
+
+    def __init__(self, profile: UsbTmcProfile, manager_factory: VisaManagerFactory = visa_manager):
+        self._profile = profile
+        self._manager_factory = manager_factory
+        self._instrument = None
+        self._manager = None
+
+    @property
+    def is_open(self) -> bool:
+        return self._instrument is not None
+
+    def open(self) -> None:
+        name = self._profile.endpoint()
+        if not _USB_INSTR.fullmatch(name):
+            raise TransportError("Expected a USBTMC VISA resource (USB0::vendor::product::serial::INSTR).")
+        if not 1 <= self._profile.timeout_ms <= 60000:
+            raise TransportError("USBTMC timeout must be between 1 and 60000 ms.")
+        try:
+            self._manager = self._manager_factory()
+            self._instrument = self._manager.open_resource(name)
+            self._instrument.timeout = self._profile.timeout_ms
+            self._instrument.read_termination = None  # use USBTMC end-of-message
+        except Exception as exc:
+            self.close()
+            raise TransportError(f"Cannot open {name}: {exc}") from exc
+
+        self._identity = _usb_identity(name)
+        self._windows_misses = self._visa_misses = None
+        self._next_check = 0.0
+        self.check_presence()  # establish which sources can see this instrument
+
+    def _visa_present(self) -> bool | None:
+        try:
+            resources = self._manager.list_resources("USB?*::INSTR")
+            return any(_usb_identity(name) == self._identity for name in resources)
+        except Exception:
+            # A failed enumeration is inconclusive, including a busy manager.
+            return None
+
+    @staticmethod
+    def _count_misses(previous: int | None, present: bool | None) -> int | None:
+        # Never infer removal from a source that couldn't see this instrument.
+        if present is True:
+            return 0
+        if previous is None:
+            return None
+        return previous + 1 if present is False else 0
+
+    def check_presence(self) -> None:
+        """Confirm removal with two consecutive misses from the same source."""
+        if time.monotonic() < self._next_check:
+            return
+        windows = _windows_usb_present(self._identity.instance)
+        self._windows_misses = self._count_misses(self._windows_misses, windows)
+        self._visa_misses = self._count_misses(self._visa_misses, self._visa_present())
+        self._next_check = time.monotonic() + self.PRESENCE_INTERVAL_S
+        if self._windows_misses == 2 or self._visa_misses == 2:
+            raise ConnectionLost(f"USBTMC instrument removed: {self._profile.endpoint()}")
+
+    def close(self) -> None:
+        instrument, self._instrument = self._instrument, None
+        if instrument is not None:
+            try:
+                instrument.close()
+            except Exception:
+                pass
+
+    def write(self, data: bytes) -> None:
+        try:
+            self._instrument.timeout = self._profile.timeout_ms
+            if self._instrument.write_raw(data) != len(data):
+                raise OSError("Incomplete write")
+        except Exception as exc:
+            raise ConnectionLost(f"USBTMC write failed: {exc}") from exc
+
+    def read(self, timeout: float | None = None) -> bytes:
+        from pyvisa import VisaIOError, constants
+
+        try:
+            if timeout is not None:
+                self._instrument.timeout = max(1, round(timeout * 1000))
+            return self._instrument.read_raw()
+        except Exception as exc:
+            if isinstance(exc, VisaIOError) and exc.error_code == constants.StatusCode.error_timeout:
+                return b""
+            raise ConnectionLost(f"USBTMC read failed: {exc}") from exc
+
+    def cancel_read(self) -> None:
+        # VISA reads have a finite timeout. The worker closes the session
+        # after an in-flight call returns, avoiding a concurrent viClose.
+        pass

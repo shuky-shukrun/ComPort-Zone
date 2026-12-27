@@ -24,6 +24,8 @@ from ComPort_Zone.models import (
     TerminalSessionState,
     UDP_SCHEMA_FLOOR,
     UdpProfile,
+    UsbTmcProfile,
+    USBTMC_SCHEMA_FLOOR,
     WorkspaceLayoutState,
     WorkspacePaneState,
     WorkspaceTabState,
@@ -428,6 +430,19 @@ class ModelsAndStorageTests(unittest.TestCase):
             settings.to_dict()["minimum_compatible_schema_version"],
             MINIMUM_COMPATIBLE_SETTINGS_SCHEMA_VERSION,
         )
+
+    def test_usbtmc_default_and_restored_tab_round_trip(self) -> None:
+        profile = UsbTmcProfile("USB0::1::2::SN::INSTR", "LF", 350, True)
+        settings = AppSettings(transport_kind="usbtmc", usbtmc=profile)
+        self.assertEqual(AppSettings.from_dict(settings.to_dict()).usbtmc, profile)
+        self.assertEqual(settings.minimum_compatible_schema_version(), USBTMC_SCHEMA_FLOOR)
+        settings = AppSettings(restored_tabs=[
+            TerminalSessionState(title="Meter", transport_kind="usbtmc", usbtmc=profile),
+        ])
+        self.assertEqual(settings.minimum_compatible_schema_version(), USBTMC_SCHEMA_FLOOR)
+        self.assertEqual(AppSettings.from_dict(settings.to_dict()).restored_tabs[0].usbtmc, profile)
+        settings.restored_tabs.clear()
+        self.assertLess(settings.minimum_compatible_schema_version(), USBTMC_SCHEMA_FLOOR)
 
     def test_udp_tab_alone_raises_the_floor(self) -> None:
         settings = AppSettings(

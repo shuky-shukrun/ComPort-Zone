@@ -16,7 +16,7 @@ Companion documents:
 
 - Keep the app PySide6 based and behavior-compatible while reducing large-widget ownership.
 - Make feature work easier by separating UI wiring, controllers, domain services, transport adapters, persistence, and models.
-- Support serial, raw TCP, and UDP transports through the shared transport layer, while making future transports possible without rewiring the whole app.
+- Support serial, raw TCP, UDP, and USBTMC transports through the shared transport layer, while making future transports possible without rewiring the whole app.
 - Prefer incremental refactors over rewrites. Every slice should keep the app usable and the test suite green.
 - Keep pure/domain modules free of Qt dependencies unless the module is explicitly a Qt UI helper.
 - Preserve existing user workflows unless a change is intentionally planned and documented.
@@ -33,7 +33,7 @@ ComPort Zone should settle into these layers:
 | Controllers | Coordinate UI events with domain services and transports | `terminal_session_controller.py`, `quick_action_controller.py`, `app_settings_controller.py`, `workspace_settings_controller.py`, future command-file/workspace controllers |
 | Domain/services | Pure or mostly pure behavior: parsing, quick actions, command files, search state, workspace state | `quick_actions.py`, `batch.py`, `command_file_service.py`, `command_search.py`, `workspace_state.py` |
 | Commands | One registry for actions used by menus, command palette, shortcuts, and context menus where practical | `command_registry.py` |
-| Transports | Abstract communication endpoints and concrete adapters | `transports.py`, `serial_core.py`, `lan_core.py`, `udp_core.py`, `raw_transport.py`, `port_channel.py`, `transport_kinds.py` |
+| Transports | Abstract communication endpoints and concrete adapters | `transports.py`, `serial_core.py`, `lan_core.py`, `udp_core.py`, `usbtmc_core.py`, `raw_transport.py`, `port_channel.py`, `transport_kinds.py` |
 | Persistence/settings | Read/write settings payloads, schema ownership, import/export behavior | `settings_service.py`, `storage.py`, `models.py` |
 | Shared utilities | Theme, icons, widgets, history, logging | `themes.py`, `icons.py`, `widgets.py`, `history.py`, `session_log.py` |
 | Tests | Focused tests beside each extracted module plus app-session regression tests | `tests/` |
@@ -52,7 +52,7 @@ Qt-specific helpers may depend on Qt and theme/icon helpers. Pure services shoul
 
 ## Current State Snapshot
 
-The project is in an incremental redesign. `src/ComPort_Zone/app.py` is now a thin startup and compatibility module, while `src/ComPort_Zone/ui/main_window.py` owns the main window shell. The main window module is still large and still owns important UI assembly, some tab/session coordination, and many application commands. However, major behavior has already moved into focused modules. Serial, raw TCP, and UDP are now concrete transports behind the shared adapter contract.
+The project is in an incremental redesign. `src/ComPort_Zone/app.py` is now a thin startup and compatibility module, while `src/ComPort_Zone/ui/main_window.py` owns the main window shell. The main window module is still large and still owns important UI assembly, some tab/session coordination, and many application commands. However, major behavior has already moved into focused modules. Serial, raw TCP, UDP, and USBTMC are now concrete transports behind the shared adapter contract.
 
 The workspace drawer is treated as app-level UI state: collapsed/expanded state, drawer width, and selected Quick Commands/Quick Files page are applied consistently to terminal tabs and embedded command-file editor tabs. The top-level workspace now supports a two-pane split through `ui/split_workspace.py`, which owns one or two tab widgets while keeping terminal/editor widgets as live pages that can move between panes.
 
@@ -87,7 +87,7 @@ The current test suite is built around `unittest` and has focused coverage for e
 | Workspace tabs | `ui/split_workspace.py`, `ui/tab_workspace.py` | Same | Done foundation | Split workspace owns one or two tab panes and live tab movement; tab workspace owns typed lookup, duplicate/close behavior, and session activation helpers. |
 | Workspace status | `ui/workspace_status.py` | `ui/workspace_status.py` | Done | Owns tab colors/icons/tooltips and footer connection action state. |
 | Workspace drawer state | `ui/main_window.py`, terminal/editor tab drawer hooks | Future presenter/controller if it grows | Done foundation | Collapsed state, selected page, and width are global settings applied across terminal and editor tabs. |
-| Transport abstraction | `transports.py`, `serial_core.py`, `lan_core.py`, `udp_core.py`, `transport_kinds.py` | Same | Done | Serial, raw TCP, and UDP adapters share the terminal controller/event contract and the same `PortChannel`. `transport_kinds.py` holds every user-visible name for a kind, so a fourth transport is one table row rather than a grep. The raw-TCP kind is persisted as `lan` (frozen by settings files on disk, and reflected in the `Lan*` class names) but is presented as **TCP** everywhere — TCP and UDP are both LAN transports, so "LAN" named the network instead of the protocol. Future transports add adapters, not UI branches. |
+| Transport abstraction | `transports.py`, `serial_core.py`, `lan_core.py`, `udp_core.py`, `usbtmc_core.py`, `transport_kinds.py` | Same | Done | Serial, raw TCP, UDP, and USBTMC adapters share the terminal controller/event contract and the same `PortChannel`. `transport_kinds.py` holds every user-visible name for a kind, including USBTMC. The raw-TCP kind is persisted as `lan` (frozen by settings files on disk, and reflected in the `Lan*` class names) but is presented as **TCP** everywhere — TCP and UDP are both LAN transports, so "LAN" named the network instead of the protocol. Future transports add adapters, not UI branches. |
 | Settings and schema | `settings_service.py`, `storage.py`, `models.py` | Same | Done foundation | `SettingsService` owns schema v2, minimum-compatible schema checks, and import/export payload rules; `SettingsStore` owns atomic save and backup fallback. |
 | App settings workflow | `app_settings_controller.py` | `app_settings_controller.py` | Done foundation | Owns app-settings transfer dialogs, file pickers, busy state, load/export calls, status, and save-after-import; `MainWindow` still applies imported settings to live tabs. |
 | Workspace restore/capture | `workspace_state.py`, `workspace_settings_controller.py` | Same | Done | Captures/restores terminal and command-file tabs; save/apply-imported-settings coordination is outside `MainWindow`. |
@@ -119,6 +119,20 @@ regex parse rule gets its `RegexMatcher` on every transport. Only the
 no-explicit-rule path consults the transport default — that single decision
 lives in `control_panel_engine._matcher_for`, the one place in production code
 that constructs a matcher.
+
+`UsbTmcClient` uses the same priority queue with `PortChannel(read_reply=raw.read)`.
+Only the worker touches the instrument during transactions. It calls `write_raw`
+and, for queries, `read_raw` through USBTMC end-of-message. There is no idle reader.
+The channel's idle callback checks the Windows USB instance and VISA resource
+list every 500 ms without reading or writing the instrument. Two consecutive
+misses from a source that previously saw the device trigger the normal connection
+loss events and worker cleanup. A failed scan alone cannot close a session.
+`DatagramMatcher` accepts a whole VISA reply regardless of line endings.
+Explicit queries always read. Ordinary sends read on SCPI query headers or when
+`read_after_write` is enabled. The worker releases its instrument after any
+pending I/O finishes. PyVISA shares the IVI resource manager across tabs.
+The native runtime loads only on discovery or connect. Saved USBTMC defaults
+and tabs require schema 10. Other transports retain their compatibility floors.
 
 ### Terminal Send
 
@@ -160,7 +174,7 @@ The drawer container around those shared panels is app-level UI state. Selecting
 | --- | --- | --- |
 | Done | Quick action domain/library and shared sidebar/panel | Terminal and editor share data and UI shape. |
 | Done | Command editor core/file/search/highlighting/run-target extractions | Editor internals are now split into focused modules. |
-| Done | Transport abstraction foundation with serial, TCP, and UDP adapters | Raw TCP and UDP are implemented as client transports. |
+| Done | Transport abstraction foundation with serial, TCP, UDP, and USBTMC adapters | Raw TCP and UDP are implemented as client transports. |
 | Done | SettingsService and schema v2 ownership | Settings payload logic moved out of raw storage. |
 | Done | Workspace state service | Restore/capture logic has one owner. |
 | Done | CommandRegistry for menus and command palette | Static command definitions now live in one module. |
