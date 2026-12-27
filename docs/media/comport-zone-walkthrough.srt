@@ -1,0 +1,918 @@
+1
+00:00:00,645 --> 00:00:04,719
+Welcome to ComPort Zone, version one point
+zero.
+
+2
+00:00:04,939 --> 00:00:10,830
+We'll identify a USB instrument, build a
+repeatable test, and follow the
+
+3
+00:00:10,830 --> 00:00:13,857
+measurements on a live control panel.
+
+4
+00:00:14,077 --> 00:00:17,618
+Both instruments in this walkthrough are
+simulated.
+
+5
+00:00:19,276 --> 00:00:22,220
+Open Connection, then Connection Settings.
+
+6
+00:00:22,440 --> 00:00:25,512
+Each terminal tab has its own connection.
+
+7
+00:00:25,732 --> 00:00:32,281
+For a USB test and measurement instrument,
+install NI-VISA on your computer first.
+
+8
+00:00:32,501 --> 00:00:35,019
+ComPort Zone includes PyVISA.
+
+9
+00:00:36,654 --> 00:00:39,641
+Choose USBTMC and click Find.
+
+10
+00:00:39,861 --> 00:00:45,679
+Match the serial number to your instrument, or
+paste the full resource name from
+
+11
+00:00:45,679 --> 00:00:46,261
+NI-VISA.
+
+12
+00:00:46,481 --> 00:00:49,148
+Here we have one simulated device.
+
+13
+00:00:49,368 --> 00:00:54,210
+We'll keep the line ending at L F and the
+timeout at two seconds.
+
+14
+00:00:55,928 --> 00:00:59,533
+Click OK and send the identification query.
+
+15
+00:00:59,753 --> 00:01:01,844
+Look for the incoming reply.
+
+16
+00:01:02,064 --> 00:01:04,026
+Here, the model is Mock.
+
+17
+00:01:04,246 --> 00:01:08,620
+For a query, ComPort Zone reads one complete
+response.
+
+18
+00:01:08,840 --> 00:01:13,320
+Leave Read after every write off for commands
+that run silently.
+
+19
+00:01:14,978 --> 00:01:16,343
+Click Disconnect.
+
+20
+00:01:16,563 --> 00:01:22,350
+If you unplug the device instead, the tab
+usually closes the connection within a
+
+21
+00:01:22,350 --> 00:01:22,857
+second.
+
+22
+00:01:23,077 --> 00:01:25,253
+Now reopen Connection Settings.
+
+23
+00:01:25,473 --> 00:01:30,891
+For the rest of the tour, start the local
+tutorial server described in the manual.
+
+24
+00:01:32,549 --> 00:01:34,256
+Choose TCP.
+
+25
+00:01:34,476 --> 00:01:38,807
+Enter the local address shown here, and port
+fifty twenty five.
+
+26
+00:01:39,027 --> 00:01:41,757
+Select carriage return plus line feed.
+
+27
+00:01:41,977 --> 00:01:46,713
+For your own instrument, use its address and
+required line ending.
+
+28
+00:01:48,371 --> 00:01:50,419
+Accept the settings to connect.
+
+29
+00:01:50,639 --> 00:01:53,413
+Watch the connection indicator turn green.
+
+30
+00:01:53,633 --> 00:01:58,091
+Before sending anything, check the target
+shown in the terminal header.
+
+31
+00:01:58,311 --> 00:02:01,767
+This keeps commands going to the device you
+intended.
+
+32
+00:02:03,422 --> 00:02:07,710
+Click the transmit prompt and type the
+identification query.
+
+33
+00:02:07,930 --> 00:02:09,082
+Press Enter.
+
+34
+00:02:09,302 --> 00:02:13,931
+The outgoing command appears, followed by the
+device's reply.
+
+35
+00:02:14,151 --> 00:02:18,959
+Here, the model and serial number confirm that
+we're talking to the tutorial
+
+36
+00:02:18,959 --> 00:02:19,655
+instrument.
+
+37
+00:02:21,307 --> 00:02:24,464
+Now ask for voltage, current, and status.
+
+38
+00:02:24,684 --> 00:02:28,098
+Each reply appears in the terminal as it
+arrives.
+
+39
+00:02:28,318 --> 00:02:33,480
+The simulated instrument returns changing
+measurements and a ready state.
+
+40
+00:02:33,700 --> 00:02:37,583
+You can inspect the conversation while
+continuing to type.
+
+41
+00:02:39,225 --> 00:02:42,852
+To repeat a command, press the Up arrow at the
+prompt.
+
+42
+00:02:43,072 --> 00:02:46,677
+The previous command comes back into the
+editable line.
+
+43
+00:02:46,897 --> 00:02:48,903
+Press Enter to send it again.
+
+44
+00:02:49,123 --> 00:02:52,707
+This is useful when you're checking a changing
+value.
+
+45
+00:02:54,393 --> 00:03:00,302
+Start typing a familiar command prefix and
+press Control Space to open completion
+
+46
+00:03:00,302 --> 00:03:01,177
+suggestions.
+
+47
+00:03:01,397 --> 00:03:05,813
+You can choose a suggestion or dismiss the
+popup with Escape.
+
+48
+00:03:06,033 --> 00:03:08,977
+Let's clear the prompt before the next
+example.
+
+49
+00:03:10,644 --> 00:03:15,316
+Press Control F and enter part of a command to
+search the terminal.
+
+50
+00:03:15,536 --> 00:03:18,928
+Matching text is highlighted in the
+conversation.
+
+51
+00:03:19,148 --> 00:03:22,988
+Escape closes the search and returns you to
+your work.
+
+52
+00:03:24,632 --> 00:03:27,192
+Switch the input mode to Hex Bytes.
+
+53
+00:03:27,412 --> 00:03:32,105
+These byte pairs spell ping followed by
+carriage return and line feed.
+
+54
+00:03:32,325 --> 00:03:34,373
+Send them and look for PONG.
+
+55
+00:03:34,593 --> 00:03:37,601
+Then switch back to Text for normal commands.
+
+56
+00:03:39,236 --> 00:03:42,095
+A write command may produce no reply.
+
+57
+00:03:42,315 --> 00:03:46,645
+Set the voltage to fifteen, then query the
+voltage separately.
+
+58
+00:03:46,865 --> 00:03:49,532
+The returned value confirms the change.
+
+59
+00:03:49,752 --> 00:03:55,149
+Finally, reset the demonstration instrument so
+the remaining examples start from a
+
+60
+00:03:55,149 --> 00:03:55,939
+known state.
+
+61
+00:03:57,580 --> 00:04:02,231
+Let's turn the identification query into a
+reusable action.
+
+62
+00:04:02,451 --> 00:04:05,630
+Open Tools and choose Add Saved Command.
+
+63
+00:04:05,850 --> 00:04:10,884
+This saves typing and makes a common operation
+available from the drawer.
+
+64
+00:04:12,527 --> 00:04:18,533
+Give the command a short label, enter the
+identification query, and put it in a
+
+65
+00:04:18,533 --> 00:04:19,673
+Tutorial group.
+
+66
+00:04:19,893 --> 00:04:21,664
+Confirm the dialog.
+
+67
+00:04:21,884 --> 00:04:27,175
+The label helps you recognize the action
+without reading the entire command.
+
+68
+00:04:28,844 --> 00:04:31,212
+Open Saved Commands in the drawer.
+
+69
+00:04:31,432 --> 00:04:34,206
+Click the send action beside Identify.
+
+70
+00:04:34,426 --> 00:04:40,618
+The actual query runs in the selected
+terminal, and its reply appears just as it did
+
+71
+00:04:40,618 --> 00:04:41,871
+when we typed it.
+
+72
+00:04:43,538 --> 00:04:46,205
+Click the star beside the saved command.
+
+73
+00:04:46,425 --> 00:04:48,238
+Now open Favorites.
+
+74
+00:04:48,458 --> 00:04:52,767
+The same action is available here, ready for
+repeated checks.
+
+75
+00:04:52,987 --> 00:04:57,787
+Use favorites for a small set of commands you
+reach for most often.
+
+76
+00:04:59,477 --> 00:05:05,701
+To share these commands, open File, Import and
+Export, then choose Export Saved
+
+77
+00:05:05,701 --> 00:05:06,410
+Commands.
+
+78
+00:05:06,630 --> 00:05:10,662
+Save the CSV file in a location you can find.
+
+79
+00:05:10,882 --> 00:05:15,341
+Your teammate can import that library into
+their own installation.
+
+80
+00:05:17,011 --> 00:05:19,144
+Next, let's automate a check.
+
+81
+00:05:19,364 --> 00:05:25,295
+Use File, Open Command File Editor, and select
+the tutorial's first check file.
+
+82
+00:05:25,515 --> 00:05:30,592
+This opens an editable script in a workspace
+tab beside the terminal.
+
+83
+00:05:32,269 --> 00:05:38,077
+The script identifies the device, repeats a
+voltage measurement, checks the value,
+
+84
+00:05:38,077 --> 00:05:39,565
+and prints a summary.
+
+85
+00:05:39,785 --> 00:05:42,942
+Add a comment and press Control S to save.
+
+86
+00:05:43,162 --> 00:05:46,917
+We're editing a working copy of the supplied
+example.
+
+87
+00:05:48,644 --> 00:05:51,140
+Check the run target above the editor.
+
+88
+00:05:51,360 --> 00:05:54,432
+It should be the connected tutorial terminal.
+
+89
+00:05:54,652 --> 00:05:55,825
+Click Run.
+
+90
+00:05:56,045 --> 00:06:01,975
+Because this script contains a parameter,
+ComPort Zone asks for its value before
+
+91
+00:06:01,975 --> 00:06:03,235
+execution starts.
+
+92
+00:06:04,944 --> 00:06:07,930
+Set the repeat count to five and click Start.
+
+93
+00:06:08,150 --> 00:06:11,777
+Switch to the terminal to watch the commands
+execute.
+
+94
+00:06:11,997 --> 00:06:13,896
+Click Pause during the run.
+
+95
+00:06:14,116 --> 00:06:19,769
+The controls now offer Resume, so you can
+inspect progress before continuing.
+
+96
+00:06:21,459 --> 00:06:25,299
+Click Resume and watch the remaining
+measurements arrive.
+
+97
+00:06:25,519 --> 00:06:29,124
+The script handles the repeated commands and
+checks for us.
+
+98
+00:06:29,344 --> 00:06:34,656
+Wait for the run to finish before starting
+another operation on this connection.
+
+99
+00:06:36,311 --> 00:06:39,405
+The final log reports five passing checks.
+
+100
+00:06:39,625 --> 00:06:43,763
+Read the terminal output as well as the
+completion status.
+
+101
+00:06:43,983 --> 00:06:48,830
+Together they show what was sent, what came
+back, and whether the script's
+
+102
+00:06:48,830 --> 00:06:50,533
+conditions were satisfied.
+
+103
+00:06:52,215 --> 00:06:55,799
+Return to the editor and choose Split Right
+from View.
+
+104
+00:06:56,019 --> 00:06:59,069
+Drag the divider to give each pane enough
+space.
+
+105
+00:06:59,289 --> 00:07:05,164
+A split workspace is useful when you want the
+command file and a terminal visible
+
+106
+00:07:05,164 --> 00:07:05,817
+together.
+
+107
+00:07:07,518 --> 00:07:09,886
+Open the command palette from Tools.
+
+108
+00:07:10,106 --> 00:07:12,602
+Search for Join Tabs and press Enter.
+
+109
+00:07:12,822 --> 00:07:15,169
+The workspace returns to one pane.
+
+110
+00:07:15,389 --> 00:07:20,189
+The palette gives you a quick route to actions
+without navigating menus.
+
+111
+00:07:21,857 --> 00:07:25,057
+Now let's build a live view of the same
+device.
+
+112
+00:07:25,277 --> 00:07:30,034
+Open Tools, then Control Panels, to manage
+your saved panels.
+
+113
+00:07:30,254 --> 00:07:36,302
+Panels collect measurements, status
+indicators, and device controls in one
+workspace
+
+114
+00:07:36,302 --> 00:07:36,590
+tab.
+
+115
+00:07:38,253 --> 00:07:43,266
+Click Import and select the tutorial control
+panel JSON file.
+
+116
+00:07:43,486 --> 00:07:45,961
+The imported panel appears in the list.
+
+117
+00:07:46,181 --> 00:07:52,214
+The repository includes this example so you
+can reproduce the dashboard without
+
+118
+00:07:52,214 --> 00:07:54,352
+entering every tile by hand.
+
+119
+00:07:55,995 --> 00:07:58,896
+Select the imported panel and click Open.
+
+120
+00:07:59,116 --> 00:08:02,679
+Measurements begin updating from the connected
+instrument.
+
+121
+00:08:02,899 --> 00:08:08,689
+Notice the numeric readings, the ready
+indicator, and the controls grouped together
+
+122
+00:08:08,689 --> 00:08:09,875
+in the same view.
+
+123
+00:08:11,505 --> 00:08:15,857
+Open the connection selector and choose the
+tutorial device.
+
+124
+00:08:16,077 --> 00:08:20,429
+The binding chip shows which terminal supplies
+the panel's connection.
+
+125
+00:08:20,649 --> 00:08:25,555
+Always check this before using a panel with
+multiple devices open.
+
+126
+00:08:27,209 --> 00:08:30,132
+Right click the voltage tile and choose Edit.
+
+127
+00:08:30,352 --> 00:08:36,773
+A tile defines the command to send, how to
+interpret the reply, and when to poll.
+
+128
+00:08:36,993 --> 00:08:41,324
+You can adjust an existing tile as your
+workflow changes.
+
+129
+00:08:42,984 --> 00:08:47,827
+Change the polling interval to seven hundred
+fifty milliseconds and save.
+
+130
+00:08:48,047 --> 00:08:50,607
+Choose a rate your device can handle.
+
+131
+00:08:50,827 --> 00:08:56,704
+Faster updates can be helpful, but every poll
+still consumes time on the underlying
+
+132
+00:08:56,704 --> 00:08:57,483
+connection.
+
+133
+00:08:59,125 --> 00:09:02,261
+Watch the voltage and power readings update.
+
+134
+00:09:02,481 --> 00:09:08,235
+The device simulator varies its measurements,
+so these are fresh responses rather
+
+135
+00:09:08,235 --> 00:09:09,798
+than a static display.
+
+136
+00:09:10,018 --> 00:09:12,408
+The panel keeps polling while we watch.
+
+137
+00:09:14,064 --> 00:09:17,392
+Double click the voltage tile to open its
+chart.
+
+138
+00:09:17,612 --> 00:09:20,471
+Change the visible time span to one minute.
+
+139
+00:09:20,691 --> 00:09:26,704
+The trace makes it easier to spot movement
+over time than reading individual numbers
+
+140
+00:09:26,704 --> 00:09:27,134
+alone.
+
+141
+00:09:28,781 --> 00:09:33,603
+Move the pointer across the chart to inspect
+values along the trace.
+
+142
+00:09:33,823 --> 00:09:38,025
+This helps you compare earlier readings with
+the current measurement.
+
+143
+00:09:38,245 --> 00:09:41,040
+Use Back to return to the tile dashboard.
+
+144
+00:09:42,689 --> 00:09:46,209
+Let's deliberately enable a fault on the
+simulator.
+
+145
+00:09:46,429 --> 00:09:51,592
+Send the demonstration fault command in the
+terminal, then return to the panel.
+
+146
+00:09:51,812 --> 00:09:57,670
+The status indicator changes, showing how an
+unexpected device state appears during
+
+147
+00:09:57,670 --> 00:09:58,447
+monitoring.
+
+148
+00:10:00,100 --> 00:10:02,788
+Click the bell to inspect the panel's alerts.
+
+149
+00:10:03,008 --> 00:10:08,427
+Use this view to see what needs attention
+while the dashboard continues updating.
+
+150
+00:10:08,647 --> 00:10:12,977
+Close the alert view when you're ready to
+investigate the device.
+
+151
+00:10:14,614 --> 00:10:18,475
+Return to the terminal and clear the simulated
+fault.
+
+152
+00:10:18,695 --> 00:10:22,279
+Back on the panel, wait for the next status
+response.
+
+153
+00:10:22,499 --> 00:10:28,131
+The indicator returns to its normal state,
+confirming the device has recovered.
+
+154
+00:10:29,800 --> 00:10:34,301
+A panel can arm automatically when its bound
+device connects.
+
+155
+00:10:34,521 --> 00:10:36,292
+Check the lock control.
+
+156
+00:10:36,512 --> 00:10:40,565
+Click to disarm, then click again to arm
+before writing.
+
+157
+00:10:40,785 --> 00:10:45,713
+This makes the difference between monitoring
+and changing the instrument visible.
+
+158
+00:10:47,340 --> 00:10:51,542
+Click the output control to switch the
+simulated supply off.
+
+159
+00:10:51,762 --> 00:10:54,472
+Watch the related measurements respond.
+
+160
+00:10:54,692 --> 00:10:59,740
+You're sending a real command to the local
+simulator through the panel's bound
+
+161
+00:10:59,740 --> 00:11:00,452
+connection.
+
+162
+00:11:02,080 --> 00:11:04,362
+Click again to restore the output.
+
+163
+00:11:04,582 --> 00:11:07,548
+The measurements recover on subsequent polls.
+
+164
+00:11:07,768 --> 00:11:13,627
+For your own hardware, understand the effect
+of each write command before using its
+
+165
+00:11:13,627 --> 00:11:14,616
+panel control.
+
+166
+00:11:16,260 --> 00:11:21,380
+Enter fifteen in the voltage setpoint control
+and press Enter to send.
+
+167
+00:11:21,600 --> 00:11:24,928
+Watch the measured voltage move to the new
+level.
+
+168
+00:11:25,148 --> 00:11:31,147
+A separate readback is useful confirmation
+that the device accepted the requested
+
+169
+00:11:31,147 --> 00:11:31,740
+setting.
+
+170
+00:11:33,365 --> 00:11:37,055
+Disarm the controls when you're finished
+changing settings.
+
+171
+00:11:37,275 --> 00:11:41,777
+The write buttons become unavailable while
+monitoring continues.
+
+172
+00:11:41,997 --> 00:11:47,053
+This is a useful habit when leaving a
+dashboard open for observation.
+
+173
+00:11:48,704 --> 00:11:53,739
+Click the panel's CSV logging control and
+choose an output file.
+
+174
+00:11:53,959 --> 00:11:57,650
+Logging records measurement events for later
+analysis.
+
+175
+00:11:57,870 --> 00:12:03,234
+Save the file somewhere separate from the
+application files so you can find it
+
+176
+00:12:03,234 --> 00:12:03,715
+easily.
+
+177
+00:12:05,344 --> 00:12:10,230
+Let a few polls arrive, then click the logging
+control again to stop.
+
+178
+00:12:10,450 --> 00:12:13,884
+The CSV now contains recorded values.
+
+179
+00:12:14,104 --> 00:12:19,054
+You can open it in a spreadsheet or use it in
+your own analysis tools.
+
+180
+00:12:20,685 --> 00:12:24,375
+The same device is available from the command
+line.
+
+181
+00:12:24,595 --> 00:12:30,782
+In this PowerShell console, run a single
+identification query against localhost.
+
+182
+00:12:31,002 --> 00:12:37,487
+The actual reply appears below the command,
+and a zero exit code confirms success.
+
+183
+00:12:39,129 --> 00:12:42,372
+Run validate on the tutorial command file.
+
+184
+00:12:42,592 --> 00:12:46,411
+This checks the script without opening a
+device connection.
+
+185
+00:12:46,631 --> 00:12:52,945
+Use validation after editing a file and before
+adding it to an automated workflow.
+
+186
+00:12:54,610 --> 00:13:00,199
+Now run that file against the local device
+with the repeat count set to three.
+
+187
+00:13:00,419 --> 00:13:04,536
+Non interactive mode keeps parameter handling
+explicit.
+
+188
+00:13:04,756 --> 00:13:08,980
+Watch the measurements and the summary report
+three passing checks.
+
+189
+00:13:10,621 --> 00:13:17,341
+For a datagram example, send ping to the
+simulator's UDP endpoint and expect PONG.
+
+190
+00:13:17,561 --> 00:13:21,145
+The command checks the reply and exits
+successfully.
+
+191
+00:13:21,365 --> 00:13:26,314
+The tutorial server supports both transports
+on the same local port.
+
+192
+00:13:27,975 --> 00:13:32,647
+Return to the desktop app and reset the
+demonstration instrument.
+
+193
+00:13:32,867 --> 00:13:36,365
+The panel continues to reflect the live device
+state.
+
+194
+00:13:36,585 --> 00:13:42,729
+You've now used the terminal, reusable
+commands, scripts, charts, controls, logging,
+
+195
+00:13:42,729 --> 00:13:44,265
+and the command line.
+
+196
+00:13:45,920 --> 00:13:48,501
+Disconnect the terminal when you're finished.
+
+197
+00:13:48,721 --> 00:13:54,299
+To repeat this walkthrough, use the example
+files and instructions linked with the
+
+198
+00:13:54,299 --> 00:13:54,844
+project.
+
+199
+00:13:55,064 --> 00:14:00,218
+The English manual provides the detailed
+reference, and the release includes
+
+200
+00:14:00,218 --> 00:14:03,405
+captions and chapter timestamps for this
+video.

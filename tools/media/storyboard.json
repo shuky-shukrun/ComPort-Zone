@@ -1,0 +1,377 @@
+{
+  "title": "ComPort Zone: a hands-on walkthrough",
+  "format": "live-gui",
+  "language": "en-us",
+  "narrator": {
+    "provider": "kokoro-onnx",
+    "model": "kokoro-v1.0.onnx",
+    "voice": "am_michael",
+    "speed": 0.88
+  },
+  "scenes": [
+    {
+      "id": "welcome",
+      "chapter": "Getting started",
+      "title": "Welcome to ComPort Zone 1.0",
+      "zoom": 1.0,
+      "narration": "Welcome to ComPort Zone, version one point zero. We'll identify a USB instrument, build a repeatable test, and follow the measurements on a live control panel. Both instruments in this walkthrough are simulated."
+    },
+    {
+      "id": "connection_menu",
+      "chapter": "Connect and communicate",
+      "title": "Open connection settings",
+      "zoom": 1.15,
+      "narration": "Open Connection, then Connection Settings. Each terminal tab has its own connection. For a USB test and measurement instrument, install NI-VISA on your computer first. ComPort Zone includes PyVISA."
+    },
+    {
+      "id": "usb_discovery",
+      "chapter": "USBTMC instruments",
+      "title": "Find a USBTMC instrument",
+      "zoom": 1.4,
+      "narration": "Choose USBTMC and click Find. Match the serial number to your instrument, or paste the full resource name from NI-VISA. Here we have one simulated device. We'll keep the line ending at L F and the timeout at two seconds."
+    },
+    {
+      "id": "usb_query",
+      "chapter": "USBTMC instruments",
+      "title": "Check the instrument identity",
+      "zoom": 1.15,
+      "narration": "Click OK and send the identification query. Look for the incoming reply. Here, the model is Mock. For a query, ComPort Zone reads one complete response. Leave Read after every write off for commands that run silently."
+    },
+    {
+      "id": "usb_disconnect",
+      "chapter": "USBTMC instruments",
+      "title": "Disconnect and switch to TCP",
+      "zoom": 1.1,
+      "narration": "Click Disconnect. If you unplug the device instead, the tab usually closes the connection within a second. Now reopen Connection Settings. For the rest of the tour, start the local tutorial server described in the manual."
+    },
+    {
+      "id": "tcp_fields",
+      "chapter": "TCP terminal",
+      "title": "Choose the endpoint",
+      "zoom": 1.15,
+      "narration": "Choose TCP. Enter the local address shown here, and port fifty twenty five. Select carriage return plus line feed. For your own instrument, use its address and required line ending."
+    },
+    {
+      "id": "connect",
+      "chapter": "TCP terminal",
+      "title": "Make the connection",
+      "zoom": 1.0,
+      "narration": "Accept the settings to connect. Watch the connection indicator turn green. Before sending anything, check the target shown in the terminal header. This keeps commands going to the device you intended."
+    },
+    {
+      "id": "identity",
+      "chapter": "TCP terminal",
+      "title": "Identify the instrument",
+      "zoom": 1.28,
+      "narration": "Click the transmit prompt and type the identification query. Press Enter. The outgoing command appears, followed by the device's reply. Here, the model and serial number confirm that we're talking to the tutorial instrument."
+    },
+    {
+      "id": "measurements",
+      "chapter": "TCP terminal",
+      "title": "Read live values",
+      "zoom": 1.2,
+      "narration": "Now ask for voltage, current, and status. Each reply appears in the terminal as it arrives. The simulated instrument returns changing measurements and a ready state. You can inspect the conversation while continuing to type."
+    },
+    {
+      "id": "history",
+      "chapter": "TCP terminal",
+      "title": "Recall a command",
+      "zoom": 1.3,
+      "narration": "To repeat a command, press the Up arrow at the prompt. The previous command comes back into the editable line. Press Enter to send it again. This is useful when you're checking a changing value."
+    },
+    {
+      "id": "autocomplete",
+      "chapter": "TCP terminal",
+      "title": "Complete while typing",
+      "zoom": 1.3,
+      "narration": "Start typing a familiar command prefix and press Control Space to open completion suggestions. You can choose a suggestion or dismiss the popup with Escape. Let's clear the prompt before the next example."
+    },
+    {
+      "id": "find",
+      "chapter": "TCP terminal",
+      "title": "Search the conversation",
+      "zoom": 1.15,
+      "narration": "Press Control F and enter part of a command to search the terminal. Matching text is highlighted in the conversation. Escape closes the search and returns you to your work."
+    },
+    {
+      "id": "hex",
+      "chapter": "TCP terminal",
+      "title": "Send exact bytes",
+      "zoom": 1.2,
+      "narration": "Switch the input mode to Hex Bytes. These byte pairs spell ping followed by carriage return and line feed. Send them and look for PONG. Then switch back to Text for normal commands."
+    },
+    {
+      "id": "readback",
+      "chapter": "TCP terminal",
+      "title": "Write, then verify",
+      "zoom": 1.25,
+      "narration": "A write command may produce no reply. Set the voltage to fifteen, then query the voltage separately. The returned value confirms the change. Finally, reset the demonstration instrument so the remaining examples start from a known state."
+    },
+    {
+      "id": "saved_menu",
+      "chapter": "Reusable commands",
+      "title": "Save a useful command",
+      "zoom": 1.1,
+      "narration": "Let's turn the identification query into a reusable action. Open Tools and choose Add Saved Command. This saves typing and makes a common operation available from the drawer."
+    },
+    {
+      "id": "saved_fields",
+      "chapter": "Reusable commands",
+      "title": "Name and group the action",
+      "zoom": 1.2,
+      "narration": "Give the command a short label, enter the identification query, and put it in a Tutorial group. Confirm the dialog. The label helps you recognize the action without reading the entire command."
+    },
+    {
+      "id": "saved_send",
+      "chapter": "Reusable commands",
+      "title": "Send from the drawer",
+      "zoom": 1.2,
+      "narration": "Open Saved Commands in the drawer. Click the send action beside Identify. The actual query runs in the selected terminal, and its reply appears just as it did when we typed it."
+    },
+    {
+      "id": "favorite",
+      "chapter": "Reusable commands",
+      "title": "Keep favorites close",
+      "zoom": 1.25,
+      "narration": "Click the star beside the saved command. Now open Favorites. The same action is available here, ready for repeated checks. Use favorites for a small set of commands you reach for most often."
+    },
+    {
+      "id": "export_csv",
+      "chapter": "Reusable commands",
+      "title": "Export the command library",
+      "zoom": 1.05,
+      "narration": "To share these commands, open File, Import and Export, then choose Export Saved Commands. Save the CSV file in a location you can find. Your teammate can import that library into their own installation."
+    },
+    {
+      "id": "open_editor",
+      "chapter": "Repeatable command files",
+      "title": "Open a command file",
+      "zoom": 1.0,
+      "narration": "Next, let's automate a check. Use File, Open Command File Editor, and select the tutorial's first check file. This opens an editable script in a workspace tab beside the terminal."
+    },
+    {
+      "id": "edit_script",
+      "chapter": "Repeatable command files",
+      "title": "Inspect and save the script",
+      "zoom": 1.22,
+      "narration": "The script identifies the device, repeats a voltage measurement, checks the value, and prints a summary. Add a comment and press Control S to save. We're editing a working copy of the supplied example."
+    },
+    {
+      "id": "run_target",
+      "chapter": "Repeatable command files",
+      "title": "Choose where to run",
+      "zoom": 1.15,
+      "narration": "Check the run target above the editor. It should be the connected tutorial terminal. Click Run. Because this script contains a parameter, ComPort Zone asks for its value before execution starts."
+    },
+    {
+      "id": "parameter_pause",
+      "chapter": "Repeatable command files",
+      "title": "Start and pause a run",
+      "zoom": 1.1,
+      "narration": "Set the repeat count to five and click Start. Switch to the terminal to watch the commands execute. Click Pause during the run. The controls now offer Resume, so you can inspect progress before continuing."
+    },
+    {
+      "id": "resume",
+      "chapter": "Repeatable command files",
+      "title": "Resume execution",
+      "zoom": 1.1,
+      "narration": "Click Resume and watch the remaining measurements arrive. The script handles the repeated commands and checks for us. Wait for the run to finish before starting another operation on this connection."
+    },
+    {
+      "id": "script_result",
+      "chapter": "Repeatable command files",
+      "title": "Read the result",
+      "zoom": 1.3,
+      "narration": "The final log reports five passing checks. Read the terminal output as well as the completion status. Together they show what was sent, what came back, and whether the script's conditions were satisfied."
+    },
+    {
+      "id": "split",
+      "chapter": "Workspace shortcuts",
+      "title": "Work side by side",
+      "zoom": 1.0,
+      "narration": "Return to the editor and choose Split Right from View. Drag the divider to give each pane enough space. A split workspace is useful when you want the command file and a terminal visible together."
+    },
+    {
+      "id": "palette",
+      "chapter": "Workspace shortcuts",
+      "title": "Use the command palette",
+      "zoom": 1.1,
+      "narration": "Open the command palette from Tools. Search for Join Tabs and press Enter. The workspace returns to one pane. The palette gives you a quick route to actions without navigating menus."
+    },
+    {
+      "id": "panel_manager",
+      "chapter": "Live control panels",
+      "title": "Open panel management",
+      "zoom": 1.05,
+      "narration": "Now let's build a live view of the same device. Open Tools, then Control Panels, to manage your saved panels. Panels collect measurements, status indicators, and device controls in one workspace tab."
+    },
+    {
+      "id": "import_panel",
+      "chapter": "Live control panels",
+      "title": "Import the example panel",
+      "zoom": 1.1,
+      "narration": "Click Import and select the tutorial control panel JSON file. The imported panel appears in the list. The repository includes this example so you can reproduce the dashboard without entering every tile by hand."
+    },
+    {
+      "id": "open_panel",
+      "chapter": "Live control panels",
+      "title": "Watch the dashboard start",
+      "zoom": 1.0,
+      "narration": "Select the imported panel and click Open. Measurements begin updating from the connected instrument. Notice the numeric readings, the ready indicator, and the controls grouped together in the same view."
+    },
+    {
+      "id": "bind_panel",
+      "chapter": "Live control panels",
+      "title": "Check the connection binding",
+      "zoom": 1.1,
+      "narration": "Open the connection selector and choose the tutorial device. The binding chip shows which terminal supplies the panel's connection. Always check this before using a panel with multiple devices open."
+    },
+    {
+      "id": "edit_tile",
+      "chapter": "Live control panels",
+      "title": "Edit a measurement tile",
+      "zoom": 1.15,
+      "narration": "Right click the voltage tile and choose Edit. A tile defines the command to send, how to interpret the reply, and when to poll. You can adjust an existing tile as your workflow changes."
+    },
+    {
+      "id": "tile_fields",
+      "chapter": "Live control panels",
+      "title": "Adjust the polling interval",
+      "zoom": 1.2,
+      "narration": "Change the polling interval to seven hundred fifty milliseconds and save. Choose a rate your device can handle. Faster updates can be helpful, but every poll still consumes time on the underlying connection."
+    },
+    {
+      "id": "poll",
+      "chapter": "Live control panels",
+      "title": "Follow changing readings",
+      "zoom": 1.18,
+      "narration": "Watch the voltage and power readings update. The device simulator varies its measurements, so these are fresh responses rather than a static display. The panel keeps polling while we watch."
+    },
+    {
+      "id": "chart",
+      "chapter": "Live control panels",
+      "title": "Open a live trend",
+      "zoom": 1.0,
+      "narration": "Double click the voltage tile to open its chart. Change the visible time span to one minute. The trace makes it easier to spot movement over time than reading individual numbers alone."
+    },
+    {
+      "id": "chart_hover",
+      "chapter": "Live control panels",
+      "title": "Inspect the trace",
+      "zoom": 1.12,
+      "narration": "Move the pointer across the chart to inspect values along the trace. This helps you compare earlier readings with the current measurement. Use Back to return to the tile dashboard."
+    },
+    {
+      "id": "fault",
+      "chapter": "Status and alerts",
+      "title": "Trigger a visible fault",
+      "zoom": 1.1,
+      "narration": "Let's deliberately enable a fault on the simulator. Send the demonstration fault command in the terminal, then return to the panel. The status indicator changes, showing how an unexpected device state appears during monitoring."
+    },
+    {
+      "id": "alerts",
+      "chapter": "Status and alerts",
+      "title": "Review panel alerts",
+      "zoom": 1.15,
+      "narration": "Click the bell to inspect the panel's alerts. Use this view to see what needs attention while the dashboard continues updating. Close the alert view when you're ready to investigate the device."
+    },
+    {
+      "id": "recover",
+      "chapter": "Status and alerts",
+      "title": "Clear the fault",
+      "zoom": 1.05,
+      "narration": "Return to the terminal and clear the simulated fault. Back on the panel, wait for the next status response. The indicator returns to its normal state, confirming the device has recovered."
+    },
+    {
+      "id": "arm",
+      "chapter": "Device controls",
+      "title": "Arm the panel controls",
+      "zoom": 1.15,
+      "narration": "A panel can arm automatically when its bound device connects. Check the lock control. Click to disarm, then click again to arm before writing. This makes the difference between monitoring and changing the instrument visible."
+    },
+    {
+      "id": "output_off",
+      "chapter": "Device controls",
+      "title": "Switch the output off",
+      "zoom": 1.2,
+      "narration": "Click the output control to switch the simulated supply off. Watch the related measurements respond. You're sending a real command to the local simulator through the panel's bound connection."
+    },
+    {
+      "id": "output_on",
+      "chapter": "Device controls",
+      "title": "Restore the output",
+      "zoom": 1.2,
+      "narration": "Click again to restore the output. The measurements recover on subsequent polls. For your own hardware, understand the effect of each write command before using its panel control."
+    },
+    {
+      "id": "setpoint",
+      "chapter": "Device controls",
+      "title": "Change a setpoint",
+      "zoom": 1.2,
+      "narration": "Enter fifteen in the voltage setpoint control and press Enter to send. Watch the measured voltage move to the new level. A separate readback is useful confirmation that the device accepted the requested setting."
+    },
+    {
+      "id": "disarm",
+      "chapter": "Device controls",
+      "title": "Return to monitoring",
+      "zoom": 1.1,
+      "narration": "Disarm the controls when you're finished changing settings. The write buttons become unavailable while monitoring continues. This is a useful habit when leaving a dashboard open for observation."
+    },
+    {
+      "id": "csv_log",
+      "chapter": "Record measurements",
+      "title": "Start a value log",
+      "zoom": 1.05,
+      "narration": "Click the panel's CSV logging control and choose an output file. Logging records measurement events for later analysis. Save the file somewhere separate from the application files so you can find it easily."
+    },
+    {
+      "id": "csv_stop",
+      "chapter": "Record measurements",
+      "title": "Finish the capture",
+      "zoom": 1.1,
+      "narration": "Let a few polls arrive, then click the logging control again to stop. The CSV now contains recorded values. You can open it in a spreadsheet or use it in your own analysis tools."
+    },
+    {
+      "id": "cli_query",
+      "chapter": "Command line automation",
+      "title": "Query from PowerShell",
+      "zoom": 1.0,
+      "narration": "The same device is available from the command line. In this PowerShell console, run a single identification query against localhost. The actual reply appears below the command, and a zero exit code confirms success."
+    },
+    {
+      "id": "cli_validate",
+      "chapter": "Command line automation",
+      "title": "Validate before running",
+      "zoom": 1.1,
+      "narration": "Run validate on the tutorial command file. This checks the script without opening a device connection. Use validation after editing a file and before adding it to an automated workflow."
+    },
+    {
+      "id": "cli_run",
+      "chapter": "Command line automation",
+      "title": "Run a scripted check",
+      "zoom": 1.0,
+      "narration": "Now run that file against the local device with the repeat count set to three. Non interactive mode keeps parameter handling explicit. Watch the measurements and the summary report three passing checks."
+    },
+    {
+      "id": "cli_udp",
+      "chapter": "Command line automation",
+      "title": "Try a UDP exchange",
+      "zoom": 1.05,
+      "narration": "For a datagram example, send ping to the simulator's UDP endpoint and expect PONG. The command checks the reply and exits successfully. The tutorial server supports both transports on the same local port."
+    },
+    {
+      "id": "return_app",
+      "chapter": "Wrap up",
+      "title": "Return to the dashboard",
+      "zoom": 1.0,
+      "narration": "Return to the desktop app and reset the demonstration instrument. The panel continues to reflect the live device state. You've now used the terminal, reusable commands, scripts, charts, controls, logging, and the command line."
+    },
+    {
+      "id": "finish",
+      "chapter": "Wrap up",
+      "title": "Disconnect when finished",
+      "zoom": 1.0,
+      "narration": "Disconnect the terminal when you're finished. To repeat this walkthrough, use the example files and instructions linked with the project. The English manual provides the detailed reference, and the release includes captions and chapter timestamps for this video."
+    }
+  ]
+}

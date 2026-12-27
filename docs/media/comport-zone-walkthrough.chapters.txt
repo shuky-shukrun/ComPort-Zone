@@ -1,0 +1,13 @@
+00:00 Getting started
+00:18 Connect and communicate
+00:36 USBTMC instruments
+01:31 TCP terminal
+03:56 Reusable commands
+05:16 Repeatable command files
+06:51 Workspace shortcuts
+07:21 Live control panels
+09:42 Status and alerts
+10:29 Device controls
+11:48 Record measurements
+12:20 Command line automation
+13:27 Wrap up

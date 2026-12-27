@@ -4,9 +4,9 @@
 
 **A modern serial terminal and device-automation workbench for Windows.**
 
-Connect to COM ports and TCP endpoints, watch traffic in a structured terminal, fire off saved commands, and run repeatable command files — in an IDE-style desktop app or a matching headless CLI.
+Connect to COM ports, TCP and UDP endpoints, and USBTMC instruments, watch traffic in a structured terminal, fire off saved commands, and run repeatable command files — in an IDE-style desktop app or a matching headless CLI.
 
-![Version](https://img.shields.io/badge/version-0.9.0-3aa675)
+![Version](https://img.shields.io/badge/version-1.0.0-3aa675)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D6)
 ![Python](https://img.shields.io/badge/python-3.12%2B-3776AB)
 ![UI](https://img.shields.io/badge/UI-PySide6-41cd52)
@@ -14,6 +14,8 @@ Connect to COM ports and TCP endpoints, watch traffic in a structured terminal, 
 <img src="docs/media/comport-zone-terminal.png" alt="ComPort Zone connected to COM6, showing colored TX/RX traffic and the favorites drawer" width="900">
 
 </div>
+
+[User manual](docs/USER_MANUAL.md) · [Download PDF](https://github.com/shuky-shukrun/ComPort-Zone/releases/latest/download/comport-zone-user-manual.pdf) · [Narrated walkthrough and captions](https://github.com/shuky-shukrun/ComPort-Zone/releases/latest#user-manual-and-tutorial)
 
 ## What it's for
 
@@ -260,6 +262,7 @@ Run `comport-zone` with no arguments (or `gui`) for the desktop app, or a subcom
 | Command | Purpose |
 | ------- | ------- |
 | `ports list` / `ports info COM3` | List COM ports or inspect one. |
+| `ports list --usbtmc` | List USBTMC instruments detected by VISA. |
 | `send "*IDN?" --port COM3 --read-after 500` | Send text once, optionally wait for RX. |
 | `hex 55 AA 01 0D --port COM3` | Send raw bytes. |
 | `listen --port COM3 --timestamps --duration 10` | Stream RX as text or hex, with optional logging. |

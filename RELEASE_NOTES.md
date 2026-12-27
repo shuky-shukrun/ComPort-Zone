@@ -1,3 +1,32 @@
+# ComPort Zone v1.0.0 Release Notes
+
+Release date: 2026-12-27
+
+🎉 **ComPort Zone 1.0.0 is officially here!** From the first command sent over a COM port to a whole bench of instruments running repeatable checks, we have come a long way together. Thank you to everyone who tested real hardware, reported bugs, shared ideas, and contributed code.
+
+## Highlights
+
+- **Connect a USB instrument.** Choose **USBTMC** in Connection Settings, click **Find USBTMC instruments**, and select your device by serial number. If it supports SCPI, send `*IDN?` to check the model before running a script.
+- **Bring your existing workflow to USB.** Use saved commands, command files, and Control Panels. SCPI queries read a complete reply. Enable **Read after every write** if your instrument also answers ordinary commands.
+- **See when a device goes away.** If an idle instrument disappears from Windows or VISA discovery, the tab normally shows **Closed** within about a second. The check sends no commands. If the device keeps its USB interface visible when switching modes, the change may only become apparent on the next transfer.
+- **Follow along at your own pace.** The updated illustrated [user manual](https://github.com/shuky-shukrun/ComPort-Zone/blob/v1.0.0/docs/USER_MANUAL.md) and narrated walkthrough cover USB discovery, an identity query, and switching to a TCP session. The 14-minute video includes English captions, chapters, and a transcript. Jump to **00:36** for USBTMC or **01:31** to follow along with the local TCP demo.
+
+## Downloads and setup
+
+Choose the [Windows installer](https://github.com/shuky-shukrun/ComPort-Zone/releases/download/v1.0.0/ComPort_Zone-1.0.0-win64-setup.exe) or the [portable ZIP](https://github.com/shuky-shukrun/ComPort-Zone/releases/download/v1.0.0/ComPort_Zone-1.0.0-win64.zip). Both include Python and PyVISA.
+
+For USBTMC, install [NI-VISA](https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html) separately. Check that the instrument appears in NI MAX or run `comport-zone ports list --usbtmc`. Serial, TCP, and UDP connections work without NI-VISA.
+
+## Upgrading
+
+Existing settings, Quick Commands, Quick Files, Control Panels, and scripts carry over. If you might roll back, export your settings before saving a USBTMC default or tab. Older versions cannot open settings that include those connections.
+
+## Validation
+
+All 1,599 automated tests passed. They cover USB discovery, command and reply handling, disconnects while idle, and saved connections. The walkthrough uses a simulated USB instrument and a local TCP and UDP demo so you can explore the examples without a bench setup.
+
+---
+
 # ComPort Zone v0.9.0 Release Notes
 
 Release date: 2026-11-02

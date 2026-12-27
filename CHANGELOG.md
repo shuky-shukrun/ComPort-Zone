@@ -4,6 +4,18 @@ All notable changes to ComPort Zone are documented here.
 
 ## Unreleased
 
+## 1.0.0 - 2026-12-27
+
+### Added
+
+- **USBTMC instruments in the desktop app and CLI.** Discover USB instruments through PyVISA and NI-VISA, or paste a VISA resource name. Use the terminal, saved commands, command files, and Control Panels with the same instrument.
+- **USB query handling.** SCPI queries read a complete reply. For devices that answer every command, enable **Read after every write**. Set the line ending and I/O timeout per connection.
+- An illustrated USBTMC setup guide and a new narrated walkthrough showing discovery, an identity query, and switching connections.
+
+### Fixed
+
+- Idle USBTMC tabs now close when a previously visible instrument disappears from Windows or VISA discovery. The check sends no commands to the device.
+
 ## 0.9.0 - 2026-11-02
 
 ### Added
