@@ -133,7 +133,7 @@ function Invoke-Pip {
 }
 
 function Test-BuildEnvironment {
-    $Modules = @("PyInstaller", "PySide6", "serial", "ComPort_Zone")
+    $Modules = @("PyInstaller", "PySide6", "serial", "pyvisa", "ComPort_Zone")
     foreach ($Module in $Modules) {
         if (-not (Test-PythonModule -PythonExe $VenvPython -ModuleName $Module)) {
             return $false
@@ -471,6 +471,7 @@ $PyInstallerArgs = @(
     "--version-file", $VersionInfoPath,
     "--add-data", $AddDataVersion,
     "--add-data", $AddDataAssets,
+    "--hidden-import", "pyvisa.ctwrapper",
     "--hidden-import", "serial.tools.list_ports_windows",
     "--hidden-import", "serial.tools.list_ports_common",
     # ui/alert_sound.py imports QtMultimedia lazily inside a try/except so

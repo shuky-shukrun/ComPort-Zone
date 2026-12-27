@@ -10,6 +10,7 @@ from ..raw_transport import (
     SerialRawTransport,
     TransportError,
     UdpRawTransport,
+    UsbTmcRawTransport,
 )
 
 __all__ = [
@@ -22,4 +23,5 @@ __all__ = [
     "SerialRawTransport",
     "TransportError",
     "UdpRawTransport",
+    "UsbTmcRawTransport",
 ]

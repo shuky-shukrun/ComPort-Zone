@@ -21,7 +21,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from ..core.models import AppSettings, LanProfile, SerialProfile, UdpProfile
+from ..core.models import AppSettings, LanProfile, SerialProfile, UdpProfile, UsbTmcProfile
 from ..core.settings_service import SettingsService
 from ..core.storage import SettingsStore
 
@@ -294,4 +294,32 @@ def resolve_udp_profile(
             or _normalize_line_ending(_env("LINE_ENDING"))
             or base.line_ending
         ),
+    )
+
+
+def resolve_usbtmc_profile(
+    *,
+    settings: AppSettings,
+    usbtmc_resource: str | None = None,
+    usbtmc_timeout_ms: int | None = None,
+    usbtmc_read_all: bool | None = None,
+    line_ending: str | None = None,
+) -> UsbTmcProfile:
+    base = settings.usbtmc
+    return replace(
+        base,
+        resource=(
+            usbtmc_resource if usbtmc_resource is not None
+            else _env("USBTMC_RESOURCE") or base.resource
+        ).strip(),
+        timeout_ms=(
+            usbtmc_timeout_ms if usbtmc_timeout_ms is not None
+            else _env_int("USBTMC_TIMEOUT_MS") or base.timeout_ms
+        ),
+        line_ending=(
+            _normalize_line_ending(line_ending)
+            or _normalize_line_ending(_env("LINE_ENDING"))
+            or base.line_ending
+        ),
+        read_after_write=usbtmc_read_all if usbtmc_read_all is not None else base.read_after_write,
     )

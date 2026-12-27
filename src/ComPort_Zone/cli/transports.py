@@ -11,6 +11,7 @@ from ..core.transports import (
     LanTransportAdapter,
     SerialTransportAdapter,
     UdpTransportAdapter,
+    UsbTmcTransportAdapter,
 )
 
 
@@ -26,6 +27,10 @@ def make_udp_transport() -> UdpTransportAdapter:
     return UdpTransportAdapter()
 
 
+def make_usbtmc_transport() -> UsbTmcTransportAdapter:
+    return UsbTmcTransportAdapter()
+
+
 def make_transport(kind: str):
     """Build the adapter for a resolved endpoint kind.
 
@@ -38,4 +43,6 @@ def make_transport(kind: str):
         return make_lan_transport()
     if kind == "udp":
         return make_udp_transport()
+    if kind == "usbtmc":
+        return make_usbtmc_transport()
     return make_serial_transport()

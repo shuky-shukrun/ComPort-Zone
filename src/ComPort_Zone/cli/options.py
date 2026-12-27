@@ -90,7 +90,7 @@ def serial_flags(func: F) -> F:
 
 
 def endpoint_flags(func: F) -> F:
-    """Attach the serial flag set plus raw TCP and UDP endpoint overrides.
+    """Attach the serial flag set plus TCP, UDP and USBTMC endpoint overrides.
 
     ``--port`` stays the serial COM-port flag. Supplying ``--host`` (or any
     TCP-specific flag) selects the raw-TCP transport; supplying ``--udp-host``
@@ -98,6 +98,18 @@ def endpoint_flags(func: F) -> F:
     one command is a usage error.
     """
     decorators = [
+        click.option(
+            "--usbtmc", "usbtmc_resource", metavar="RESOURCE",
+            help="USBTMC VISA resource, e.g. USB0::0x1234::0x5678::SN::INSTR.",
+        ),
+        click.option(
+            "--usbtmc-timeout", "usbtmc_timeout_ms", type=click.IntRange(1, 60000),
+            metavar="MS", help="USBTMC I/O timeout in milliseconds.",
+        ),
+        click.option(
+            "--usbtmc-read-all/--no-usbtmc-read-all", default=None,
+            help="Read after every write, including non-SCPI commands.",
+        ),
         click.option("--host", "host", metavar="HOST", help="Raw TCP host or IP address."),
         click.option("--tcp-port", "tcp_port", type=int, metavar="PORT", help="Raw TCP port."),
         click.option(

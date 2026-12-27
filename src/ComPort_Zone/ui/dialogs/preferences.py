@@ -315,6 +315,7 @@ class PreferencesDialog(QDialog):
         settings.serial.line_ending = line_ending
         settings.lan.line_ending = line_ending
         settings.udp.line_ending = line_ending
+        settings.usbtmc.line_ending = line_ending
 
         # UDP is deliberately absent here: it has no connection to lose, so
         # UdpProfile carries no reconnect fields.

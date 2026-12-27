@@ -1,7 +1,7 @@
 import unittest
 from queue import Queue
 
-from ComPort_Zone.models import LanProfile, SerialProfile, UdpProfile
+from ComPort_Zone.models import LanProfile, SerialProfile, UdpProfile, UsbTmcProfile
 from ComPort_Zone.port_channel import DatagramMatcher, LineMatcher
 from ComPort_Zone.serial_core import SerialEvent
 from ComPort_Zone.transports import (
@@ -9,6 +9,8 @@ from ComPort_Zone.transports import (
     SerialTransportAdapter,
     TransportProfile,
     UdpTransportAdapter,
+    UsbTmcTransportAdapter,
+    TransportAdapter,
     create_transport_adapter,
 )
 
@@ -162,6 +164,19 @@ class TransportTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             adapter.connect(TransportProfile(kind="serial", settings={}))
+
+    def test_usbtmc_adapter_contract_and_profile(self) -> None:
+        adapter = create_transport_adapter("usbtmc")
+        self.assertIsInstance(adapter, UsbTmcTransportAdapter)
+        self.assertIsInstance(adapter, TransportAdapter)
+        self.assertFalse(adapter.supports_signals())
+        self.assertIsNone(adapter.signal_state())
+        profile = UsbTmcProfile("USB0::1::2::SN::INSTR", "None", 400, True)
+        wrapped = TransportProfile.from_usbtmc_profile(profile)
+        self.assertEqual(wrapped.kind, "usbtmc")
+        self.assertEqual(wrapped.to_usbtmc_profile(), profile)
+        with self.assertRaises(ValueError):
+            adapter.connect(TransportProfile.from_serial_profile(SerialProfile()))
 
     def test_udp_adapter_exposes_transport_contract(self) -> None:
         client = FakeUdpClient()

@@ -20,6 +20,7 @@ import click
 from ...core.serial_core import SerialEvent, decode_serial_bytes, format_hex_bytes
 from ..config_resolver import load_app_settings
 from ..endpoint_session import EndpointOpenError, open_cli_endpoint, require_cli_endpoint
+from ..exit_codes import ExitCode
 from ..options import endpoint_flags
 from ..output import CliOutput
 from ..transports import make_transport
@@ -89,6 +90,10 @@ def listen_command(
     output: CliOutput = ctx.obj["output"]
     settings = load_app_settings(ctx.obj.get("config_path"))
     endpoint = require_cli_endpoint(ctx, settings, endpoint_flag_values)
+
+    if endpoint.kind == "usbtmc":
+        output.error("USBTMC requires a request. Use send or repl instead of listen.", code=ExitCode.USAGE_ERROR)
+        ctx.exit(int(ExitCode.USAGE_ERROR))
 
     transport = make_transport(endpoint.kind)
     try:

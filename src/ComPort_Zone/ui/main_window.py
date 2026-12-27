@@ -68,6 +68,7 @@ from ..models import (
     SerialProfile,
     TerminalSessionState,
     UdpProfile,
+    UsbTmcProfile,
     WorkspaceLayoutState,
     WorkspacePaneState,
     WorkspaceTabState,
@@ -135,6 +136,10 @@ def clone_lan_profile(profile: LanProfile) -> LanProfile:
 
 def clone_udp_profile(profile: UdpProfile) -> UdpProfile:
     return UdpProfile.from_dict(profile.to_dict())
+
+
+def clone_usbtmc_profile(profile: UsbTmcProfile) -> UsbTmcProfile:
+    return UsbTmcProfile.from_dict(profile.to_dict())
 
 
 def app_icon() -> QIcon:
@@ -1905,6 +1910,9 @@ class MainWindow(QMainWindow):
 
     def default_udp_profile(self) -> UdpProfile:
         return clone_udp_profile(self.settings.udp)
+
+    def default_usbtmc_profile(self) -> UsbTmcProfile:
+        return clone_usbtmc_profile(self.settings.usbtmc)
 
     def apply_settings_to_ui(self) -> None:
         self.apply_theme(self.settings.theme, save=False)

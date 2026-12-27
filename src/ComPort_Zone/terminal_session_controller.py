@@ -15,7 +15,7 @@ from .batch import (
     substitute_batch_parameters,
 )
 from .history import HistoryStore
-from .models import LanProfile, QuickCommand, SerialProfile, UdpProfile
+from .models import LanProfile, QuickCommand, SerialProfile, UdpProfile, UsbTmcProfile
 from .port_channel import INTERACTIVE, SerialEvent, decode_serial_bytes, format_hex_bytes
 from .session_log import SessionLogger
 from .transports import TransportAdapter, create_transport_adapter
@@ -31,7 +31,7 @@ ParameterSheet = tuple[dict[str, str], set[str]]
 ParameterCollector = Callable[[Iterable[Any]], ParameterSheet | None]
 ParameterPrompt = Callable[[str, int, str], str | None]
 PauseNotifier = Callable[[str, int], None]
-ConnectionProfile = SerialProfile | LanProfile | UdpProfile
+ConnectionProfile = SerialProfile | LanProfile | UdpProfile | UsbTmcProfile
 
 
 @dataclass(frozen=True, slots=True)
@@ -343,6 +343,6 @@ class TerminalSessionController:
 
 
 def endpoint_for_profile(profile: ConnectionProfile) -> str:
-    if isinstance(profile, (LanProfile, UdpProfile)):
+    if isinstance(profile, (LanProfile, UdpProfile, UsbTmcProfile)):
         return profile.endpoint()
     return profile.port

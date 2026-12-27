@@ -3,7 +3,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout
 
 APP_SETTINGS_EXPLANATION = (
-    "App Settings JSON includes connection defaults (serial, TCP, and UDP), restored "
+    "App Settings JSON includes connection defaults (serial, TCP, UDP, and USBTMC), restored "
     "tabs, theme, terminal font, "
     "terminal display preferences, drawer and window state, command history, and last "
     "log/script paths.\n\n"

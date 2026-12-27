@@ -18,7 +18,7 @@ from ..core.library_lookup import (
     EntryNotFoundError,
     resolve_entry,
 )
-from ..core.models import AppSettings, LanProfile, SerialProfile, UdpProfile
+from ..core.models import AppSettings, LanProfile, SerialProfile, UdpProfile, UsbTmcProfile
 from ..core.serial_core import decode_serial_bytes, format_hex_bytes
 from ..core.transports import TransportAdapter
 from .command_file_runner import RunOutcome, run_command_file
@@ -60,12 +60,13 @@ _UDP_SET_SHORTCUTS: dict[str, str] = {
 _SET_SHORTCUTS_BY_PROFILE = (
     (LanProfile, _TCP_SET_SHORTCUTS),
     (UdpProfile, _UDP_SET_SHORTCUTS),
+    (UsbTmcProfile, {"usbtmc": "resource", "usbtmc-timeout": "timeout_ms", "line-ending": "line_ending"}),
     (SerialProfile, _SERIAL_SET_SHORTCUTS),
 )
 
 # Flag names quoted back at the user when a shared attribute is invalid.
 _PORT_KEY_BY_PROFILE = {LanProfile: "tcp-port", UdpProfile: "udp-port"}
-_TIMEOUT_KEY_BY_PROFILE = {LanProfile: "tcp-timeout", UdpProfile: "udp-timeout"}
+_TIMEOUT_KEY_BY_PROFILE = {LanProfile: "tcp-timeout", UdpProfile: "udp-timeout", UsbTmcProfile: "usbtmc-timeout"}
 
 
 @dataclass(slots=True)
@@ -80,7 +81,7 @@ class ReplState:
     transport: TransportAdapter
     output: CliOutput
     settings: AppSettings
-    profile: SerialProfile | LanProfile | UdpProfile
+    profile: SerialProfile | LanProfile | UdpProfile | UsbTmcProfile
     config_path: Path | None = None
     timestamps_enabled: bool = False
     log_handle: TextIO | None = None
@@ -196,6 +197,7 @@ class ReplDispatcher:
             "                                 serial: port|baud|data-bits|parity|stop-bits|",
             "                                         flow-control|line-ending|dtr|rts",
             "                                 tcp: host|tcp-port|tcp-timeout|line-ending",
+            "                                 usbtmc: usbtmc|usbtmc-timeout|line-ending",
             "                                 udp: udp-host|udp-port|udp-timeout|line-ending",
             "  /show settings | /show endpoint",
             "                                 inspect current state",
@@ -359,6 +361,9 @@ class ReplDispatcher:
         elif isinstance(profile, UdpProfile):
             self.state.settings.transport_kind = "udp"
             self.state.settings.udp = UdpProfile.from_dict(profile.to_dict())
+        elif isinstance(profile, UsbTmcProfile):
+            self.state.settings.transport_kind = "usbtmc"
+            self.state.settings.usbtmc = UsbTmcProfile.from_dict(profile.to_dict())
         else:
             self.state.settings.transport_kind = "serial"
             self.state.settings.serial = SerialProfile.from_dict(profile.to_dict())

@@ -1,7 +1,9 @@
 """The single serialized request/response owner of one connection.
 
 A :class:`PortChannel` wraps a :class:`~ComPort_Zone.raw_transport.RawTransport`
-and is the **only** code that touches the wire. It runs exactly two threads:
+and is the **only** code that touches the wire. On a link with a `read_reply`
+callback the worker reads each solicited message itself. Other links use two
+threads.
 
 * a *reader* — the only caller of ``raw.read()``; it appends bytes to an
   inbound spool and republishes them to the monitor for display, and
@@ -236,8 +238,12 @@ class PortChannel:
         on_connection_lost: Callable[[str], None] | None = None,
         clock: Callable[[], float] = time.monotonic,
         default_matcher: Callable[[], Matcher] | None = None,
+        read_reply: Callable[[float], bytes] | None = None,
+        idle_check: Callable[[], None] | None = None,
     ) -> None:
         self._raw = raw
+        self._read_reply = read_reply
+        self._idle_check = idle_check
         self._hub = hub or MonitorHub()
         self._on_connection_lost = on_connection_lost
         self._clock = clock
@@ -267,9 +273,10 @@ class PortChannel:
         self._closed.clear()
         with self._loss_lock:
             self._loss_emitted = False
-        self._reader = Thread(target=self._reader_loop, daemon=True, name="channel-reader")
+        if self._read_reply is None:
+            self._reader = Thread(target=self._reader_loop, daemon=True, name="channel-reader")
+            self._reader.start()
         self._worker = Thread(target=self._worker_loop, daemon=True, name="channel-worker")
-        self._reader.start()
         self._worker.start()
 
     def stop(self, timeout: float = 1.5) -> None:
@@ -281,6 +288,15 @@ class PortChannel:
             self._raw.cancel_read()
         except Exception:
             pass
+        if self._read_reply is not None:
+            # The worker owns close, even if a synchronous driver call outlasts stop.
+            inflight = self._inflight
+            if inflight is not None:
+                self._resolve(inflight, TxResult(status=CANCELLED))
+            self._fail_queued(CANCELLED)
+            if self._worker and self._worker is not current_thread():
+                self._worker.join(timeout=min(timeout, 0.1))
+            return
         for thread in (self._worker, self._reader):
             if thread and thread.is_alive() and thread is not current_thread():
                 thread.join(timeout=timeout)
@@ -396,13 +412,31 @@ class PortChannel:
     # -- worker thread ------------------------------------------------------
 
     def _worker_loop(self) -> None:
+        try:
+            self._process_queue()
+        finally:
+            if self._read_reply is not None:
+                self._raw.close()
+
+    def _process_queue(self) -> None:
         while not self._stop.is_set() and not self._closed.is_set():
             try:
                 _, _, txn = self._queue.get(timeout=WORKER_IDLE_TICK_S)
             except Empty:
                 self._drain_idle()
+                # Keep presence checks on the wire owner, between transactions.
+                if self._idle_check is not None and not self._closed.is_set():
+                    try:
+                        self._idle_check()
+                    except ConnectionLost as exc:
+                        if not self._closed.is_set():
+                            self._on_loss(str(exc))
+                        return
                 continue
             self._inflight = txn
+            if self._stop.is_set():
+                self._resolve(txn, TxResult(status=CANCELLED))
+                return
             alive = self._run_transaction(txn)
             self._inflight = None
             if not alive:
@@ -429,12 +463,18 @@ class PortChannel:
         try:
             self._raw.write(txn.payload)
         except ConnectionLost as exc:
+            if self._stop.is_set():
+                self._resolve(txn, TxResult(status=CANCELLED))
+                return False
             self._current_source = SOURCE_UNSOLICITED
             self._resolve(
                 txn,
                 TxResult(status=CLOSED, error=str(exc), started_at=started, finished_at=self._clock()),
             )
             self._on_loss(str(exc))
+            return False
+        if self._stop.is_set():
+            self._resolve(txn, TxResult(status=CANCELLED))
             return False
         self._publish("tx", txn.display, source=txn.source)
 
@@ -449,6 +489,35 @@ class PortChannel:
             self._current_source = SOURCE_UNSOLICITED
             self._resolve(txn, TxResult(status=CANCELLED, started_at=started, finished_at=self._clock()))
             return not self._closed.is_set()
+
+        # Solicited transports return one complete message, including any
+        # embedded newlines. Never issue a second read for an unmatched reply.
+        if self._read_reply is not None and txn.matcher is not None:
+            try:
+                data = self._read_reply(txn.timeout) if txn.timeout > 0 else b""
+            except ConnectionLost as exc:
+                if not self._stop.is_set():
+                    self._on_loss(str(exc))
+                self._resolve(
+                    txn,
+                    TxResult(status=CLOSED, error=str(exc), started_at=started, finished_at=self._clock()),
+                )
+                return False
+            if self._stop.is_set():
+                return False
+            if data:
+                self._publish("rx", decode_serial_bytes(data), raw=data, source=txn.source)
+            offset = txn.matcher.find_complete(data) if data else None
+            self._resolve(
+                txn,
+                TxResult(
+                    status=OK if offset is not None else TIMEOUT,
+                    response=data[:offset] if offset is not None else b"",
+                    started_at=started,
+                    finished_at=self._clock(),
+                ),
+            )
+            return True
 
         # 5. Collect the reply window.
         deadline = self._clock() + txn.timeout

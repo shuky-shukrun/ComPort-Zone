@@ -12,6 +12,7 @@ from .models import (
     SerialProfile,
     TerminalSessionState,
     UdpProfile,
+    UsbTmcProfile,
     WorkspaceLayoutState,
     WorkspacePaneState,
     WorkspaceTabState,
@@ -19,7 +20,7 @@ from .models import (
 
 
 class TerminalStateSource(Protocol):
-    profile: SerialProfile | LanProfile | UdpProfile
+    profile: SerialProfile | LanProfile | UdpProfile | UsbTmcProfile
 
     def to_state(self) -> TerminalSessionState:
         ...
@@ -80,6 +81,10 @@ def clone_udp_profile(profile: UdpProfile) -> UdpProfile:
     return UdpProfile.from_dict(profile.to_dict())
 
 
+def clone_usbtmc_profile(profile: UsbTmcProfile) -> UsbTmcProfile:
+    return UsbTmcProfile.from_dict(profile.to_dict())
+
+
 def clone_lan_profile(profile: LanProfile) -> LanProfile:
     return LanProfile.from_dict(profile.to_dict())
 
@@ -117,6 +122,10 @@ class WorkspaceStateService:
                 settings.udp = clone_udp_profile(active_state.udp)
                 if not settings.transport_profile:
                     settings.transport_profile = settings.udp.to_dict()
+            if active_state.usbtmc is not None:
+                settings.usbtmc = clone_usbtmc_profile(active_state.usbtmc)
+                if not settings.transport_profile:
+                    settings.transport_profile = settings.usbtmc.to_dict()
         settings.command_history = [str(command) for command in command_history]
         settings.window_width = int(window_width)
         settings.window_height = int(window_height)

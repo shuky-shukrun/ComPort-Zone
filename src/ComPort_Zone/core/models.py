@@ -18,6 +18,7 @@ from ..models import (
     TerminalSessionState,
     THEME_OPTIONS,
     UdpProfile,
+    UsbTmcProfile,
     apply_line_ending,
     utc_now_iso,
 )
@@ -40,6 +41,7 @@ __all__ = [
     "TerminalSessionState",
     "THEME_OPTIONS",
     "UdpProfile",
+    "UsbTmcProfile",
     "apply_line_ending",
     "utc_now_iso",
 ]

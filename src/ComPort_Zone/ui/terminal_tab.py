@@ -41,6 +41,7 @@ from ..models import (
     SerialProfile,
     TerminalSessionState,
     UdpProfile,
+    UsbTmcProfile,
 )
 from ..quick_actions import SEND_MODES, quick_file_display_text
 from ..quick_actions_panel import (
@@ -115,6 +116,10 @@ def clone_lan_profile(profile: LanProfile) -> LanProfile:
 
 def clone_udp_profile(profile: UdpProfile) -> UdpProfile:
     return UdpProfile.from_dict(profile.to_dict())
+
+
+def clone_usbtmc_profile(profile: UsbTmcProfile) -> UsbTmcProfile:
+    return UsbTmcProfile.from_dict(profile.to_dict())
 
 
 def short_label(text: str, limit: int = 40) -> str:
@@ -219,6 +224,7 @@ class TerminalSessionWidget(QWidget):
         serial_profile = clone_profile(self.profile) if isinstance(self.profile, SerialProfile) else None
         lan_profile = clone_lan_profile(self.profile) if isinstance(self.profile, LanProfile) else None
         udp_profile = clone_udp_profile(self.profile) if isinstance(self.profile, UdpProfile) else None
+        usbtmc_profile = clone_usbtmc_profile(self.profile) if isinstance(self.profile, UsbTmcProfile) else None
         return TerminalSessionState(
             title=self.title,
             title_is_custom=self.title_is_custom,
@@ -227,6 +233,7 @@ class TerminalSessionWidget(QWidget):
             serial=serial_profile,
             lan=lan_profile,
             udp=udp_profile,
+            usbtmc=usbtmc_profile,
             connected_on_launch=self._connected or self.transport.is_connected,
             terminal_text=self.terminal.toPlainText(),
             command_draft=self.command_input.text(),
@@ -246,6 +253,12 @@ class TerminalSessionWidget(QWidget):
             if state.transport_profile:
                 return UdpProfile.from_dict(state.transport_profile)
             return self.host.default_udp_profile()
+        if self.transport_kind == "usbtmc":
+            if state.usbtmc is not None:
+                return clone_usbtmc_profile(state.usbtmc)
+            if state.transport_profile:
+                return UsbTmcProfile.from_dict(state.transport_profile)
+            return self.host.default_usbtmc_profile()
         if state.serial is not None:
             return clone_profile(state.serial)
         if state.transport_profile:
@@ -1172,7 +1185,9 @@ class TerminalSessionWidget(QWidget):
         if self.transport_kind != "serial":
             self._ports = []
             self.host.set_status(
-                f"{self._kind_info().ui_label} endpoints are entered manually."
+                "Use Connection Settings to find USBTMC instruments."
+                if self.transport_kind == "usbtmc"
+                else f"{self._kind_info().ui_label} endpoints are entered manually."
             )
             self._update_connection_ui(self.transport.is_connected, update_footer=False)
             return
@@ -1221,6 +1236,11 @@ class TerminalSessionWidget(QWidget):
                 self.profile
                 if isinstance(self.profile, UdpProfile)
                 else self.host.default_udp_profile()
+            ),
+            usbtmc_profile=(
+                self.profile
+                if isinstance(self.profile, UsbTmcProfile)
+                else self.host.default_usbtmc_profile()
             ),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
@@ -2103,6 +2123,8 @@ class TerminalSessionWidget(QWidget):
             self.host.set_status("Sent break signal.")
 
     def toggle_auto_reconnect(self) -> None:
+        if not hasattr(self.profile, "auto_reconnect"):
+            return
         new_value = not getattr(self.profile, "auto_reconnect", False)
         self.profile.auto_reconnect = new_value
         self.host.save_settings()

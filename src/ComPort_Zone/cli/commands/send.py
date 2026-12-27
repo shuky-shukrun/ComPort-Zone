@@ -63,7 +63,7 @@ def run_send_once(
     endpoint_flag_values: dict[str, Any],
     line_ending_override: str | None = None,
 ) -> None:
-    """Open the configured serial, TCP, or UDP endpoint, send a single message,
+    """Open the configured serial, TCP, UDP, or USBTMC endpoint, send a single message,
     optionally wait for a response, then close. Shared between ``send`` /
     ``hex`` / ``quick send`` so the per-command code only assembles the inputs.
     """
@@ -71,6 +71,8 @@ def run_send_once(
     settings = load_app_settings(ctx.obj.get("config_path"))
     endpoint = require_cli_endpoint(ctx, settings, endpoint_flag_values)
 
+    if endpoint.kind == "usbtmc" and (expect is not None or read_after_ms > 0):
+        endpoint.profile.read_after_write = True
     transport = make_transport(endpoint.kind)
     try:
         open_cli_endpoint(
@@ -89,11 +91,22 @@ def run_send_once(
 
         if as_hex:
             data = _parse_hex_payload(payload)
-            transport.send_bytes(data)
+            sent = transport.send_bytes(data)
             output.event("tx", mode="hex", data=payload, display=f"HEX {format_hex_bytes(data)}")
         else:
-            transport.send_text(payload, line_ending_override)
+            sent = transport.send_text(payload, line_ending_override)
             output.event("tx", mode="text", data=payload, display=payload)
+
+        # A VISA send completes with a whole reply or a write acknowledgement.
+        # Finish promptly on success and surface driver timeouts to automation.
+        if endpoint.kind == "usbtmc" and expect is None and read_after_ms <= 0:
+            result = sent.result()
+            if result.response:
+                _emit_event_through_output(output, SerialEvent("rx", result.text(), raw=result.response))
+            if not result.ok:
+                output.error(result.error or "USBTMC reply timed out.", code=ExitCode.GENERIC_ERROR)
+                ctx.exit(int(ExitCode.GENERIC_ERROR))
+            return
 
         rx_buffer = bytearray()
         deadline_ms = max(
@@ -121,6 +134,12 @@ def run_send_once(
                 event = event_queue.get(timeout=min(remaining, 0.1))
             except Empty:
                 continue
+            if endpoint.kind == "usbtmc":
+                if event.kind == "tx":
+                    continue  # already emitted by the CLI
+                if event.kind == "error" and expect is None:
+                    output.error(event.message, code=ExitCode.GENERIC_ERROR)
+                    ctx.exit(int(ExitCode.GENERIC_ERROR))
             _emit_event_through_output(output, event)
             if event.kind == "rx":
                 rx_buffer.extend(event.raw)
@@ -210,7 +229,7 @@ def send_command(
     read_after_ms: int,
     **endpoint_flag_values: Any,
 ) -> None:
-    """Open a serial, TCP, or UDP endpoint, send TEXT once, optionally wait, close."""
+    """Open a serial, TCP, UDP, or USBTMC endpoint, send TEXT once, optionally wait, close."""
     run_send_once(
         ctx,
         payload=text,
