@@ -123,6 +123,35 @@ stays off for TTL. The CLI's `validate file.ttl` exits
 2 without executing the file. `--param` is a CPZ-only option. TTL controls
 its own timeouts and failure handling.
 
+## TTL Language Reference
+
+Choose **Help → TTL Language Reference** or search for `TTL` in the command
+palette (**Ctrl+Shift+P**). Keep the reference open alongside the editor.
+The catalog works offline, even without a connection or the macro runtime.
+
+Use **Ctrl+F** to focus the search field. Type a name or several words such
+as `binary log`. The search covers names, categories, descriptions, compatibility
+notes and examples. Exact names and prefix matches appear first. Choose a
+category or support level to narrow the list. The support counts reflect the
+current search and category. **Reset** restores all entries.
+
+Select a row or use the up and down arrows to read the details. **Copy name**
+copies only the selected name. **Open manual** opens the corresponding
+[Tera Term 5 manual](https://teratermproject.github.io/manual/5/en/macro/command/index.html)
+page in your browser. The online manual can cover versions newer than the
+pinned runtime.
+
+| CPZ support | Meaning | Example |
+| --- | --- | --- |
+| Supported | The native engine or the CPZ session handles the operation. | `sendln` sends a line ending in CR. |
+| Partially supported | The details explain which arguments, transports or run modes work. | `logopen` requires binary logging without screen capture. `setdtr` requires serial with flow control off. `inputbox` requires an interactive run. |
+| Unsupported | The operation needs a terminal feature the CPZ bridge does not provide. | `settitle` needs a Tera Term window. |
+
+These labels describe compatibility with CPZ. Individual argument combinations,
+device capabilities and Windows permissions can still affect a run. The editor
+warns about unsupported commands and specific incompatible options. A partially
+supported command can be valid in the current session.
+
 ## Compatibility
 
 | Area | Behavior |
@@ -164,7 +193,7 @@ and one trailing NUL. Both directions escape bytes 00 and 01 as 01 01 and
 within the engine's one-second DDE deadline.
 
 ```powershell
-.\run_tests.bat tests.test_ttl_syntax tests.test_ttl_completion tests.test_ttl_editor tests.test_ttl tests.test_ttl_windows
+.\run_tests.bat tests.test_ttl_reference tests.test_ttl_syntax tests.test_ttl_completion tests.test_ttl_editor tests.test_ttl tests.test_ttl_windows
 ```
 
 The Windows tests run automatically when the pinned runtime is installed.

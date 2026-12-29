@@ -709,6 +709,25 @@ def build_stylesheet(theme: ThemePalette) -> str:
     QListWidget#commandPaletteList::item {{ border-radius: {RADIUS_SM}px; padding: 7px 10px; margin: 2px; }}
     QLabel#commandPaletteHint {{ color: {tx2}; padding: 0 4px; }}
 
+    QTreeWidget#ttlResults, QFrame#ttlDetails {{
+        background: {panel}; border: 1px solid {bd}; border-radius: {RADIUS_MD}px;
+    }}
+    QTreeWidget#ttlResults {{ outline: none; padding: 3px; }}
+    QTreeWidget#ttlResults QHeaderView::section {{
+        background: {elevated}; color: {tx2}; padding: 7px 9px;
+        border: none; border-bottom: 1px solid {bd}; font-weight: 600;
+    }}
+    QTreeWidget#ttlResults::item {{ padding: 6px 9px; }}
+    QTreeWidget#ttlResults::item:hover {{ background: {hover}; }}
+    QTreeWidget#ttlResults::item:selected {{ background: {sel}; color: {sel_text}; }}
+    QLabel#ttlName {{ font-family: {MONO}; font-size: 18px; font-weight: 700; }}
+    QLabel#ttlMuted {{ color: {tx2}; }}
+    QLabel#ttlStatus {{ font-weight: 600; }}
+    QLabel#ttlExample {{
+        font-family: {MONO}; background: {field}; color: {tx};
+        border: 1px solid {bd}; border-radius: {RADIUS_SM}px; padding: 10px;
+    }}
+
     QLabel#splitDropPreview {{
         background: {ghost_on_bg}; color: {tx};
         border: 2px dashed {accent}; border-radius: {RADIUS_MD}px;

@@ -73,6 +73,7 @@ class CommandRegistryTests(unittest.TestCase):
                 "Manage Control Panels",
                 "Import Control Panels from JSON",
                 "Export Control Panels to JSON",
+                "TTL Language Reference",
                 "Check for Updates",
             ],
         )

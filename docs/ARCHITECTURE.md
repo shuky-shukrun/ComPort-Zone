@@ -158,6 +158,12 @@ to suggest commands, operands or label targets. The editor reuses the shared
 popup and keyboard controls. CPZ suggestions, token boundaries and saved-command
 descriptions stay on the CPZ path.
 
+The Help menu and command palette share `help.ttl_reference`. The main window
+reuses one modeless `ui/dialogs/ttl_reference.py` dialog. The Qt-free
+`ttl/reference.py` builds its entries from the editor's keyword sets and
+unsupported-command list, adds support constraints and examples, and owns
+search. Only an explicit **Open manual** action opens an external page.
+
 Saved `.ttl` files use the Qt-free `ttl` package. The desktop controller selects
 `MacroRunner` for the run lifecycle
 and exposes the same `BatchRunSnapshot` to terminal controls and panel scheduling.

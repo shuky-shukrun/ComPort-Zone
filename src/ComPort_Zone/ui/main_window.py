@@ -102,6 +102,7 @@ from .dialogs import (
     VersionUpdateDialog,
 )
 from .dialogs.control_panel_manager import ControlPanelManagerDialog
+from .dialogs.ttl_reference import TtlReferenceDialog
 from .fonts import TERMINAL_FONT_MAX, TERMINAL_FONT_MIN, pick_mono_font, pick_ui_font
 from .main_window_menus import MainWindowMenuBuilder
 from .split_workspace import SplitWorkspaceWidget
@@ -2536,6 +2537,19 @@ class MainWindow(QMainWindow):
 
     def show_keyboard_shortcuts(self) -> None:
         self.build_keyboard_shortcuts_dialog().exec()
+
+    def show_ttl_reference(self) -> None:
+        # Keep the reference available while the user edits a macro.
+        dialog = self.findChild(TtlReferenceDialog)
+        if dialog is None:
+            dialog = TtlReferenceDialog(self)
+        if dialog.isMinimized():
+            dialog.showNormal()
+        else:
+            dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+        dialog.focus_search()
 
     def build_keyboard_shortcuts_dialog(self) -> QDialog:
         dialog = QDialog(self)

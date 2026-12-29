@@ -160,6 +160,8 @@ Saved [Tera Term macros (`.ttl`)](docs/TERA_TERM.md) run on Windows with the opt
 
 The editor [highlights TTL, offers autocomplete and checks for common mistakes](docs/TERA_TERM.md#editing-macros) even without the runtime. Type two characters or press **Ctrl+Space** for suggestions and **Tab** to accept. Hover over an underline to see a syntax error, warning or CPZ compatibility note.
 
+Open **Help → TTL Language Reference** to [search the catalog](docs/TERA_TERM.md#ttl-language-reference) by name or description, filter by CPZ support level and see examples and restrictions while editing a macro.
+
 Plain-text command files (run from a terminal tab's **Run** button, the drawer, or `comport-zone run`) send each non-empty line as a command. They also support a small DSL:
 
 Start with the [command-file guide](docs/COMMAND_FILES.md) for step-by-step desktop and CLI instructions, the full command reference, and a [runnable scripting example](src/ComPort_Zone/assets/example-scripting.cpz). The example uses the local TCP echo server, so you can try loops, response capture, variables, conditions, and logging without a device. Fresh installations include **Scripting (loops and capture)** in the Files drawer.

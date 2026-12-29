@@ -11,7 +11,7 @@ from .syntax import (
 from .validation import TtlAnalysis
 
 # The popup displays these hints separately. Accepting a row inserts just the name.
-_HINTS = {
+COMMAND_HINTS = {
     "send": "Send data without a line ending",
     "sendln": "Send data followed by CR",
     "sendbinary": "Send raw bytes",
@@ -109,8 +109,8 @@ def completion_context(line: str, column: int, *, in_comment: bool = False) -> C
 def _description(name: str) -> str:
     if name in UNSUPPORTED:
         return "Unsupported by the CPZ bridge"
-    if name in _HINTS:
-        return _HINTS[name]
+    if name in COMMAND_HINTS:
+        return COMMAND_HINTS[name]
     if name in SYSTEM_VARIABLES:
         return "System variable"
     if name in COMMUNICATION:

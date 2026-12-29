@@ -16,7 +16,8 @@ from ..port_channel import SerialEvent
 from ..transports import TransportAdapter
 from .host import MacroError, MacroHost, Profile
 
-_RELEASE = "teraterm-5.7.2-x64"
+RUNTIME_VERSION = "5.7.2"
+_RELEASE = f"teraterm-{RUNTIME_VERSION}-x64"
 _HASHES = {
     "ttpmacro.exe": "359049d5589d6f4a9e79c08c5c350c43a970c157bfff9e92658da345e38a248e",
     "ttpcmn.dll": "3a5b5cb3560cd3d28b4e0fa64db4fe900e36fbfa54b98cfdcb21f7f8658fbf75",

@@ -601,6 +601,15 @@ COMMAND_SPECS: tuple[CommandSpec, ...] = (
         palette_keywords="control panel control_panel json export share transfer backup",
     ),
     CommandSpec(
+        "help.ttl_reference",
+        lambda host: host.show_ttl_reference,
+        menu_text="TTL Language Reference...",
+        icon="file",
+        palette_title="TTL Language Reference",
+        palette_subtitle="Find Tera Term macro commands and CPZ support limits",
+        palette_keywords="help ttl tera term macro scripting compatibility",
+    ),
+    CommandSpec(
         "help.documentation",
         lambda host: host.open_documentation,
         menu_text="Documentation",
@@ -713,6 +722,7 @@ MENU_SECTIONS: dict[str, tuple[str | None, ...]] = {
     ),
     "help": (
         "help.shortcuts",
+        "help.ttl_reference",
         SEPARATOR,
         "help.documentation",
         "help.view_on_github",
@@ -770,6 +780,7 @@ PALETTE_COMMAND_IDS: tuple[str, ...] = (
     "control_panel.manage",
     "control_panel.import_json",
     "control_panel.export_json",
+    "help.ttl_reference",
     "help.check_for_updates",
 )
 
