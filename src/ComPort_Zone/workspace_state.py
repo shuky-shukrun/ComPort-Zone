@@ -28,6 +28,8 @@ class TerminalStateSource(Protocol):
 
 class CommandFileStateSource(Protocol):
     path: Path | None
+    is_ttl: bool
+    ttl_working_dir: Path
 
     def text(self) -> str:
         ...
@@ -166,10 +168,13 @@ class WorkspaceStateService:
     def command_file_state(self, editor: CommandFileStateSource) -> CommandFileTabState:
         path = editor.path
         dirty = editor.is_dirty()
+        ttl_draft = path is None and editor.is_ttl
         return CommandFileTabState(
             path=str(path) if path else "",
             text=editor.text() if dirty or path is None else "",
             dirty=dirty,
+            draft_language="ttl" if ttl_draft else "cpz",
+            ttl_working_dir=str(editor.ttl_working_dir) if ttl_draft else "",
         )
 
     def restore_from_settings(

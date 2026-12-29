@@ -4,6 +4,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from .command_file_service import TtlDraft
+
 NO_RUN_TARGET_LABEL = "No connected terminals"
 
 
@@ -18,6 +20,13 @@ class CommandRunRequest:
     text: str
     path: Path | None = None
     display_name: str = "Untitled"
+    ttl_snapshot_dir: Path | None = None
+
+    @property
+    def script(self) -> str | TtlDraft:
+        if self.ttl_snapshot_dir is not None:
+            return TtlDraft(self.text, self.ttl_snapshot_dir)
+        return self.text
 
     @property
     def source_label(self) -> str:

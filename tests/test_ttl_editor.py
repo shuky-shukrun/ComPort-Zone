@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QToolTip
 
 from ComPort_Zone.command_editor import CommandFileEditorDialog
 from ComPort_Zone.command_editor_core import CommandEditorSources
-from ComPort_Zone.command_file_service import CommandFileService
+from ComPort_Zone.command_file_service import TTL_SAVE_FILTER, CommandFileService, TtlDraft
 from ComPort_Zone.models import QuickCommand
 from ComPort_Zone.themes import COMPORT_DARK, COMPORT_LIGHT
 
@@ -56,6 +56,91 @@ class TtlEditorTests(unittest.TestCase):
         self.editor.moveCursor(QTextCursor.MoveOperation.End)
         self.qt.processEvents()
         return self.dialog.completer.popup()
+
+    def test_draft_language_switch_preserves_text_undo_and_cpz_tools(self):
+        dialog = CommandFileEditorDialog(sources=CommandEditorSources(), run_callback=self.run)
+        self.addCleanup(dialog.deleteLater)
+        edit = dialog.editor
+        self.assertEqual(dialog.language_combo.currentData(), "cpz")
+        self.assertTrue(dialog.working_folder_button.isHidden())
+        dialog.language_combo.setCurrentText("TTL")
+        self.qt.processEvents()
+        self.assertFalse(dialog.is_dirty())
+        self.assertFalse(dialog.working_folder_button.isHidden())
+        self.assertIs(dialog.ttl_highlighter.document(), edit.document())
+        self.assertIsNotNone(edit.ttl_completion_callback)
+        dialog.language_combo.setCurrentText("CPZ")
+        dialog.setPlainText("HEX 5")
+        errors = dialog.validation_errors()
+        self.assertTrue(errors)
+        cpz_rows = dialog.completion_model.stringList()
+        edit.moveCursor(QTextCursor.MoveOperation.End)
+        edit.insertPlainText("\nif result then")
+        with patch.object(CommandEditorSources, "validation_issues", side_effect=AssertionError):
+            dialog.language_combo.setCurrentText("TTL")
+            self.qt.processEvents()
+            self.assertEqual(dialog.text(), "HEX 5\nif result then")
+            self.assertTrue(dialog.ttl_diagnostics)
+            self.assertFalse(dialog.validation_errors())
+            self.assertIn("Unsaved", dialog.status_label.text())
+            edit.undo()
+            self.assertEqual(dialog.text(), "HEX 5")
+        dialog.language_combo.setCurrentText("CPZ")
+        self.assertIsNone(edit.ttl_completion_callback)
+        self.assertIs(dialog.highlighter.document(), edit.document())
+        self.assertEqual(dialog.validation_errors(), errors)
+        self.assertEqual(dialog.completion_model.stringList(), cpz_rows)
+        self.assertEqual(edit.diagnostic_selections, [])
+        dialog.run_buffer()
+        self.run.assert_not_called()
+        dialog.setPlainText("SEND {{name}}")
+        dialog.run_buffer()
+        self.run.assert_called_once_with("SEND {{name}}", None)
+
+    def test_ttl_draft_folder_run_and_save_as(self):
+        dialog = CommandFileEditorDialog(sources=CommandEditorSources(), run_callback=self.run)
+        self.addCleanup(dialog.deleteLater)
+        dialog.language_combo.setCurrentText("TTL")
+        with patch.object(QFileDialog, "getExistingDirectory", return_value=str(self.root)):
+            dialog.working_folder_button.click()
+        text = "sendln 'héllo {{literal}}'"
+        dialog.setPlainText(text)
+        dialog.run_buffer()
+        self.run.assert_called_once_with(TtlDraft(text, self.root), None)
+        self.assertTrue(dialog.is_dirty())
+        self.assertIsNone(dialog.path)
+        with patch.object(QFileDialog, "getSaveFileName", return_value=("", "")) as choose:
+            self.assertFalse(dialog.save())
+            self.assertEqual(Path(choose.call_args.args[2]), self.root / "command-file.ttl")
+            self.assertEqual(choose.call_args.args[4], TTL_SAVE_FILTER)
+        self.assertTrue(dialog.is_ttl)
+        self.assertTrue(dialog.is_dirty())
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(self.root / "probe"), TTL_SAVE_FILTER)):
+            QTest.keyClick(dialog.editor, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(dialog.path, self.root / "probe.ttl")
+        self.assertEqual(dialog.path.read_bytes(), text.encode("utf-8-sig"))
+        self.assertTrue(dialog.language_combo.isHidden())
+        self.assertTrue(dialog.working_folder_button.isHidden())
+        self.assertFalse(dialog.is_dirty())
+        self.assertEqual(dialog.run_request().script, text)
+        dialog.new_file()
+        self.assertFalse(dialog.is_ttl)
+        self.assertFalse(dialog.language_combo.isHidden())
+        self.assertTrue(dialog.working_folder_button.isHidden())
+
+    def test_failed_save_as_keeps_draft_mode_folder_and_text(self):
+        dialog = CommandFileEditorDialog(
+            sources=CommandEditorSources(), draft_language="ttl", ttl_working_dir=self.root,
+        )
+        self.addCleanup(dialog.deleteLater)
+        dialog.setPlainText("send 'original'")
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(self.root / "other.cpz"), "")), \
+                patch.object(dialog.file_service, "save_text", side_effect=OSError("denied")), \
+                patch("ComPort_Zone.command_editor.QMessageBox.warning"):
+            self.assertFalse(dialog.save_as())
+        self.assertIsNone(dialog.path)
+        self.assertTrue(dialog.is_dirty())
+        self.assertEqual(dialog.run_request().script, TtlDraft("send 'original'", self.root))
 
     def test_ttl_popup_typing_navigation_and_tab_insert_only_the_name(self):
         with patch.object(CommandEditorSources, "suggestions", side_effect=AssertionError), \
@@ -263,9 +348,11 @@ goto Retry""")
         self.editor.insertPlainText("\nendif\n:retry")
         self.assertEqual(dialog.ttl_diagnostics, [])
         self.assertEqual(self.editor.diagnostic_selections, [])
-        self.assertTrue(dialog.validation_errors())
+        self.assertFalse(dialog.validation_errors())
         dialog.run_buffer()
-        self.run.assert_not_called()
+        self.run.assert_called_once_with(TtlDraft(dialog.text(), self.root), self.macro)
+        self.assertTrue(dialog.is_dirty())
+        self.assertEqual(CommandFileService().load_text(self.macro), "if result then\ngoto retry")
         self.editor.undo()
         self.assertEqual(len(dialog.ttl_diagnostics), 2)
         self.assertTrue(dialog.save())

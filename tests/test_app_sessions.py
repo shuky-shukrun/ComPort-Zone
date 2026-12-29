@@ -761,7 +761,9 @@ class AppSessionTests(unittest.TestCase):
 
                     window._show_version_update_dialog(result)
                     for _ in range(20):
-                        if downloaded_to:
+                        # The worker writes the file before Qt dispatches the
+                        # completion signal. Keep startfile mocked until then.
+                        if fake_startfile.called:
                             break
                         QTest.qWait(50)
                         self.qt.processEvents()
@@ -2108,7 +2110,7 @@ class AppSessionTests(unittest.TestCase):
             self.assertEqual(len(actions), 1)
             self.assertIn("TCP dut.local:5555", actions[0].text())
             actions[0].trigger()
-            self.assertEqual(started, [("SEND *IDN?\n", "Untitled", None)])
+            self.assertEqual(started, [("SEND *IDN?\n", "Untitled 1", None)])
         finally:
             app_module.default_config_path = old_config_path
             app_module.MainWindow.prompt_current_session_settings = old_prompt_current
@@ -2326,6 +2328,78 @@ class AppSessionTests(unittest.TestCase):
             self.qt.processEvents()
             settings_path.unlink(missing_ok=True)
 
+    def test_numbered_drafts_restore_language_folder_and_buffers_without_running(self) -> None:
+        path = Path(__file__).with_name("_tmp_settings_draft_restore.json")
+        self.enterContext(mock.patch.object(app_module, "default_config_path", return_value=path))
+        self.enterContext(mock.patch.object(app_module.MainWindow, "prompt_current_session_settings"))
+        self.enterContext(mock.patch.object(app_module.MainWindow, "confirm_close_command_file_tab", return_value=True))
+        run = self.enterContext(mock.patch.object(app_module.TerminalSessionWidget, "run_script_text"))
+        window = app_module.MainWindow()
+        try:
+            window.new_command_file_editor()
+            cpz = window.current_command_file_editor()
+            cpz.setPlainText("SEND {{query}}")
+            ttl = window.add_command_file_tab()
+            ttl.language_combo.setCurrentText("TTL")
+            with mock.patch("PySide6.QtWidgets.QFileDialog.getExistingDirectory", return_value=str(path.parent)):
+                ttl.working_folder_button.click()
+            ttl.setPlainText("if result then")
+            self.assertEqual([cpz.tab_title(), ttl.tab_title()], ["Untitled 1 *", "Untitled 2 *"])
+            window.save_settings()
+        finally:
+            window.close()
+            window.deleteLater()
+        saved = SettingsService(SettingsStore(path)).load()
+        self.assertEqual(saved.restored_command_files[0].to_dict(),
+                         {"path": "", "dirty": True, "text": "SEND {{query}}"})
+        self.assertEqual(saved.restored_command_files[1].draft_language, "ttl")
+        self.assertEqual(saved.restored_command_files[1].ttl_working_dir, str(path.parent))
+        restored = app_module.MainWindow()
+        try:
+            cpz, ttl = restored.iter_command_file_editors()
+            self.assertFalse(cpz.is_ttl)
+            self.assertEqual(cpz.run_request().script, "SEND {{query}}")
+            self.assertTrue(ttl.is_ttl)
+            self.assertIsNone(ttl.path)
+            self.assertTrue(ttl.is_dirty())
+            self.assertTrue(ttl.ttl_diagnostics)
+            self.assertEqual(ttl.text(), "if result then")
+            self.assertEqual(ttl.ttl_working_dir, path.parent)
+            self.assertEqual(ttl.language_combo.currentText(), "TTL")
+            self.assertEqual(restored.add_command_file_tab().tab_title(), "Untitled 3")
+            run.assert_not_called()
+        finally:
+            restored.close()
+            restored.deleteLater()
+            self.qt.processEvents()
+
+    def test_quitting_can_keep_one_ttl_draft_and_discard_another(self) -> None:
+        path = Path(__file__).with_name("_tmp_settings_keep_draft.json")
+        self.enterContext(mock.patch.object(app_module, "default_config_path", return_value=path))
+        self.enterContext(mock.patch.object(app_module.MainWindow, "prompt_current_session_settings"))
+        window = app_module.MainWindow()
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(window.current_session().shutdown)
+        for text in ("send 'keep'", "send 'discard'"):
+            editor = window.add_command_file_tab()
+            editor.language_combo.setCurrentText("TTL")
+            editor.setPlainText(text)
+
+        def choose(message):
+            choice = "Keep Draft" if "Untitled 1" in message.text() else "Discard"
+            next(button for button in message.buttons() if button.text() == choice).click()
+
+        with mock.patch.object(main_window_module.QMessageBox, "exec", choose):
+            self.assertTrue(window.close())
+        saved = SettingsService(SettingsStore(path)).load()
+        self.assertEqual(len(saved.restored_command_files), 1)
+        draft = saved.restored_command_files[0]
+        self.assertEqual(draft.text, "send 'keep'")
+        self.assertTrue(draft.dirty)
+        self.assertEqual(draft.draft_language, "ttl")
+        self.assertEqual([tab.command_file for tab in saved.workspace_layout.panes[0].tabs
+                          if tab.kind == "command_file"], [draft])
+
     def test_command_editor_line_number_and_current_line_colors_follow_light_theme(self) -> None:
         settings_path = Path(__file__).with_name("_tmp_settings_editor_light_theme.json")
         settings_path.unlink(missing_ok=True)
@@ -2396,7 +2470,7 @@ class AppSessionTests(unittest.TestCase):
             self.assertIn("COM88", actions[0].text())
             self.assertIn("COM88", editor.run_target_combo.currentText())
             actions[0].trigger()
-            self.assertEqual(started, [("SEND *IDN?\n", "Untitled", None)])
+            self.assertEqual(started, [("SEND *IDN?\n", "Untitled 1", None)])
             self.assertIs(window.tabs.currentWidget(), session)
         finally:
             app_module.default_config_path = old_config_path

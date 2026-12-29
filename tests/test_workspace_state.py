@@ -26,6 +26,9 @@ class FakeTerminalSession:
 
 
 class FakeCommandFileEditor:
+    is_ttl = False
+    ttl_working_dir = Path()
+
     def __init__(self, path: Path | None, text: str, dirty: bool) -> None:
         self.path = path
         self._text = text

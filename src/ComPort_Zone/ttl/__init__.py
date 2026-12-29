@@ -1,4 +1,4 @@
-"""Saved TTL files run on the selected CPZ adapter through the official runtime."""
+"""Run TTL files and editor drafts on the selected CPZ adapter."""
 
 from __future__ import annotations
 
@@ -6,11 +6,13 @@ import hashlib
 import os
 import sys
 from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from threading import Event, Thread
 
 from ..batch import BatchRunSnapshot
-from ..command_file_service import is_ttl
+from ..command_file_service import TtlDraft, default_ttl_draft_dir, is_ttl
 from ..models import UsbTmcProfile
 from ..port_channel import SerialEvent
 from ..transports import TransportAdapter
@@ -85,6 +87,26 @@ def run_macro(
             lock.release()
 
 
+def _write_snapshot(draft: TtlDraft, resources: ExitStack) -> Path:
+    # TTPMACRO needs a closed file that stays in the macro directory until
+    # the child exits. Only create CPZ's own default folder automatically.
+    try:
+        if draft.directory == default_ttl_draft_dir():
+            draft.directory.mkdir(parents=True, exist_ok=True)
+        snapshot = resources.enter_context(NamedTemporaryFile(
+            mode="w", encoding="utf-8-sig", dir=draft.directory,
+            prefix="cpz-", suffix=".ttl", delete_on_close=False,
+        ))
+        snapshot.write(draft.text)
+        snapshot.close()
+        return Path(snapshot.name)
+    except OSError as exc:
+        raise MacroError(
+            f"Cannot create a temporary macro in {draft.directory}. "
+            f"Choose a writable working folder or use Save As.\n{exc}"
+        ) from exc
+
+
 class MacroRunner:
     """Desktop run lifecycle. Each run owns its own stop/pause events."""
 
@@ -106,19 +128,33 @@ class MacroRunner:
             pause_reason="user" if paused else "", can_resume=paused and not self._stop.is_set(),
         )
 
-    def start(self, path: Path, profile: Profile) -> None:
+    def start(self, path: Path | TtlDraft, profile: Profile) -> None:
         if self.is_running:
             raise MacroError("A Tera Term macro is already running.")
-        check_macro(path, profile)
-        self._stop.clear()
-        self._pause.clear()
-        self._thread = Thread(target=self._run, args=(path, profile), name="ttl-macro", daemon=True)
-        self._thread.start()
-
-    def _run(self, path: Path, profile: Profile) -> None:
+        resources = ExitStack()
         try:
-            self.transport.emit_event(SerialEvent("status", f"Running Tera Term macro: {path}"))
-            code = run_macro(path, self.transport, profile, stop=self._stop, pause=self._pause)
+            if isinstance(path, TtlDraft):
+                label = f"draft in {path.directory}"
+                path = _write_snapshot(path, resources)
+            else:
+                label = str(path)
+            check_macro(path, profile)
+            self._stop.clear()
+            self._pause.clear()
+            self._thread = Thread(
+                target=self._run, args=(path, profile, label, resources), name="ttl-macro", daemon=True,
+            )
+            self._thread.start()
+        except BaseException:
+            self._thread = None
+            resources.close()
+            raise
+
+    def _run(self, path: Path, profile: Profile, label: str, resources: ExitStack) -> None:
+        try:
+            with resources:
+                self.transport.emit_event(SerialEvent("status", f"Running Tera Term macro: {label}"))
+                code = run_macro(path, self.transport, profile, stop=self._stop, pause=self._pause)
             if self._stop.is_set():
                 message = "Tera Term macro stopped."
             elif code:

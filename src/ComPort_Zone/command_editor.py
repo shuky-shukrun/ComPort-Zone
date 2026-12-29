@@ -51,7 +51,15 @@ from .command_completion import (
     move_completion_selection,
     resolve_completion_text,
 )
-from .command_file_service import COMMAND_FILE_FILTER, COMMAND_FILE_SAVE_FILTER, CommandFileService, is_ttl
+from .command_file_service import (
+    COMMAND_FILE_FILTER,
+    COMMAND_FILE_SAVE_FILTER,
+    TTL_SAVE_FILTER,
+    CommandFileService,
+    TtlDraft,
+    default_ttl_draft_dir,
+    is_ttl,
+)
 from .command_editor_core import (
     COMMENT_SNIPPETS,
     COMPLETION_TOKEN_CHARS,
@@ -713,7 +721,10 @@ class CommandFileEditorDialog(QDialog):
         *,
         sources: CommandEditorSources,
         path: Path | None = None,
-        run_callback: Callable[[str, Path | None], None] | None = None,
+        draft_name: str = "Untitled",
+        draft_language: str = "cpz",
+        ttl_working_dir: Path | None = None,
+        run_callback: Callable[[str | TtlDraft, Path | None], None] | None = None,
         font_change_callback: Callable[[int], None] | None = None,
         quick_files_supplier: Callable[[], list[QuickFile]] | None = None,
         quick_action_callbacks: CommandEditorQuickActionCallbacks | None = None,
@@ -732,6 +743,9 @@ class CommandFileEditorDialog(QDialog):
         super().__init__(parent)
         self.sources = sources
         self.path = path
+        self.draft_name = draft_name
+        self.is_ttl = is_ttl(path) if path else draft_language == "ttl"
+        self.ttl_working_dir = ttl_working_dir or default_ttl_draft_dir()
         # Set when the initial load of ``path`` failed (deleted/renamed/unreadable
         # file). The caller reports it — the constructor never blocks on a dialog
         # when notify_load_errors is False.
@@ -770,6 +784,8 @@ class CommandFileEditorDialog(QDialog):
 
         self.path_label = QLabel(self)
         self.path_label.setObjectName("editorPathLabel")
+        self.path_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.path_label.setTextFormat(Qt.TextFormat.PlainText)
         self.status_label = QLabel(self)
         self.status_label.setObjectName("editorStatusLabel")
         self.shortcut_save = QShortcut(QKeySequence("Ctrl+S"), self)
@@ -795,14 +811,14 @@ class CommandFileEditorDialog(QDialog):
         self.completer = QCompleter(self.completion_model, self)
         self.editor.setCompleter(self.completer)
         self.editor.set_completion_refresh_callback(self._refresh_completion_model)
-        if is_ttl(path):
+        if self.is_ttl:
             self.editor.ttl_completion_callback = self._refresh_ttl_completions
         # Construct detached for TTL so even the first Qt rehighlight cannot
         # invoke the CPZ parser on a macro.
         self.highlighter = CommandFileHighlighter(
-            self if is_ttl(path) else self.editor.document(), self.sources
+            self if self.is_ttl else self.editor.document(), self.sources
         )
-        self.ttl_highlighter = TtlHighlighter(self.editor.document() if is_ttl(path) else self)
+        self.ttl_highlighter = TtlHighlighter(self.editor.document() if self.is_ttl else self)
         self._ttl_analysis = TtlAnalysis()
         self._ttl_warn_unknown = True
         self._ttl_summary = diagnostic_summary([])
@@ -810,30 +826,53 @@ class CommandFileEditorDialog(QDialog):
             self.apply_theme_palette(theme_palette)
         self.editor.textChanged.connect(self._text_changed)
 
-        # Top toolbar: path on the left, file/search icon actions on the right.
-        toolbar = QHBoxLayout()
-        toolbar.setContentsMargins(8, 4, 6, 4)
-        toolbar.setSpacing(3)
-        toolbar.addWidget(self.path_label, 1)
+        # A draft has no extension yet. Opening or saving a file replaces
+        # these controls with its path and the extension determines the mode.
+        self._toolbar = QHBoxLayout()
+        self._toolbar.setContentsMargins(8, 4, 6, 4)
+        self._toolbar.setSpacing(3)
+        source_row = QHBoxLayout()
+        source_row.setSpacing(5)
+        self._toolbar.addLayout(source_row, 1)
+        self.language_label = QLabel("Language", self)
+        self.language_label.setObjectName("editorSendLabel")
+        self.language_combo = ChevronComboBox(self)
+        self.language_combo.setAccessibleName("Script language")
+        self.language_combo.setToolTip("CPZ Command Script (.cpz) or Tera Term Macro (.ttl)")
+        self.language_combo.addItem("CPZ", "cpz")
+        self.language_combo.addItem("TTL", "ttl")
+        self.language_combo.setCurrentIndex(int(self.is_ttl))
+        self.language_combo.currentIndexChanged.connect(self._draft_language_changed)
+        self.working_folder_button = self._toolbar_icon("folder", "Choose working folder", self._choose_working_folder)
+        self.working_folder_button.setText("Working folder…")
+        source_row.addWidget(self.language_label)
+        source_row.addWidget(self.language_combo)
+        source_row.addWidget(self.working_folder_button)
+        source_row.addWidget(self.path_label, 1)
+        actions = QHBoxLayout()
+        actions.setSpacing(3)
+        actions.addStretch()
+        self._toolbar.addLayout(actions)
         self.open_button = self._toolbar_icon("folder", "Open command file…", self.open_file)
         self.save_button = self._toolbar_icon("save", "Save (Ctrl+S)", self.save)
         self.save_as_button = self._toolbar_icon("save-as", "Save As… (Ctrl+Shift+S)", self.save_as)
         self.find_button = self._toolbar_icon("search", "Find (Ctrl+F)", self.show_find_bar)
         for button in (self.open_button, self.save_button, self.save_as_button, self.find_button):
-            toolbar.addWidget(button)
+            actions.addWidget(button)
         if not self.embedded:
             close_button = self._toolbar_icon("x", "Close", self.reject)
-            toolbar.addWidget(close_button)
+            actions.addWidget(close_button)
 
         line = QFrame(self)
         line.setObjectName("editorToolbarRule")
         line.setFrameShape(QFrame.Shape.HLine)
 
         self.editor_column = QWidget(self)
+        self.editor_column.installEventFilter(self)
         editor_layout = QVBoxLayout(self.editor_column)
         editor_layout.setContentsMargins(0, 0, 0, 0)
         editor_layout.setSpacing(0)
-        editor_layout.addLayout(toolbar)
+        editor_layout.addLayout(self._toolbar)
         editor_layout.addWidget(line)
         editor_layout.addWidget(self.editor, 1)
         editor_layout.addWidget(self._build_command_bar())
@@ -873,6 +912,7 @@ class CommandFileEditorDialog(QDialog):
         if self.path:
             self.load_path(self.path, notify_errors=self.notify_load_errors)
         else:
+            self._update_draft_controls()
             self.editor.setPlainText("")
             self._dirty = False
             self.update_window_state()
@@ -1389,7 +1429,48 @@ class CommandFileEditorDialog(QDialog):
     def eventFilter(self, watched, event) -> bool:
         if watched is getattr(self, "_command_bar", None) and event.type() == QEvent.Type.Resize:
             self._relayout_command_bar()
+        if watched is getattr(self, "editor_column", None) and event.type() == QEvent.Type.Resize:
+            self._update_draft_controls()
         return super().eventFilter(watched, event)
+
+    def _update_draft_controls(self) -> None:
+        draft = self.path is None
+        width = self.editor_column.width()
+        compact = width < 490
+        # A split pane can be narrower than the language picker and file actions.
+        self._toolbar.setDirection(
+            QHBoxLayout.Direction.TopToBottom if draft and width < 285 else QHBoxLayout.Direction.LeftToRight
+        )
+        self.language_label.setVisible(draft and not compact)
+        self.language_combo.setVisible(draft)
+        self.working_folder_button.setVisible(draft and self.is_ttl)
+        self.working_folder_button.setToolButtonStyle(
+            Qt.ToolButtonStyle.ToolButtonIconOnly if compact else Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
+        if draft and self.is_ttl:
+            self.working_folder_button.setToolTip(
+                f"Choose the folder for temporary macros, includes and logs.\n{self.ttl_working_dir}"
+            )
+            self.path_label.setText(self.ttl_working_dir.name or str(self.ttl_working_dir))
+            self.path_label.setToolTip(str(self.ttl_working_dir))
+        else:
+            self.path_label.setText(str(self.path) if self.path else "Unsaved command file")
+            self.path_label.setToolTip(str(self.path) if self.path else "")
+
+    def _draft_language_changed(self) -> None:
+        if self.path is not None:
+            return
+        self._set_path(None, draft_language=self.language_combo.currentData())
+        self.update_window_state()
+        self.update_validation_status()
+        self.editor.setFocus()
+
+    def _choose_working_folder(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, "TTL Working Folder", str(self.ttl_working_dir))
+        if folder:
+            self.ttl_working_dir = Path(folder)
+            self._update_draft_controls()
+            self.stateChanged.emit()
 
     def _relayout_command_bar(self) -> None:
         """Fold the secondary controls into the ⋯ menu as the bar narrows, keeping
@@ -1497,14 +1578,14 @@ class CommandFileEditorDialog(QDialog):
         return self._dirty
 
     def display_name(self) -> str:
-        return self.path.name if self.path else "Untitled"
+        return self.path.name if self.path else self.draft_name
 
     def tab_title(self) -> str:
         suffix = " *" if self._dirty else ""
         return f"{self.display_name()}{suffix}"
 
     def status_summary(self) -> str:
-        if is_ttl(self.path):
+        if self.is_ttl:
             return f"Tera Term | {self.display_name()} | {self._ttl_status()}"
         issues = self.sources.validation_issues(self.text(), warn_unknown=self.warn_unknown.isChecked())
         errors = len([issue for issue in issues if issue.severity == "error"])
@@ -1519,7 +1600,7 @@ class CommandFileEditorDialog(QDialog):
         return f"Command file | {self.display_name()} | {saved_state} | {issue_text}"
 
     def _ttl_status(self) -> str:
-        state = "Save before running" if self._dirty else "Saved"
+        state = "Unsaved" if self._dirty or self.path is None else "Saved"
         return f"{self._ttl_summary} · {state}"
 
     @property
@@ -1531,14 +1612,12 @@ class CommandFileEditorDialog(QDialog):
         self._ttl_summary = diagnostic_summary(self.ttl_diagnostics)
         self.editor.set_diagnostic_selections(self.ttl_highlighter.selections(self.ttl_diagnostics))
         details = [f"Line {issue.line_number} · {issue.message}" for issue in self.ttl_diagnostics[:10]]
-        details.append("Tera Term checks the saved macro at runtime.")
+        details.append("Tera Term checks the macro at runtime.")
         self.status_label.setToolTip("\n".join(details))
 
     def validation_errors(self) -> list[CommandValidationIssue]:
-        if is_ttl(self.path):
+        if self.is_ttl:
             # Static TTL diagnostics are advisory. The native engine owns execution.
-            if self._dirty:
-                return [CommandValidationIssue(1, "Save the Tera Term macro before running.", severity="error")]
             return []
         return [
             issue
@@ -1547,9 +1626,9 @@ class CommandFileEditorDialog(QDialog):
         ]
 
     def apply_editor_font(self, font: QFont, line_spacing: int = 100) -> None:
-        # Formatting can emit textChanged. Opening a saved macro must leave
-        # it runnable even when the workspace applies custom line spacing.
-        with QSignalBlocker(self.editor) if is_ttl(self.path) else nullcontext():
+        # Formatting can emit textChanged. A new draft or saved macro must
+        # stay clean when the workspace applies its font and line spacing.
+        with QSignalBlocker(self.editor) if self.is_ttl or self.path is None else nullcontext():
             self.editor.setFont(font)
             self.editor.document().setDefaultFont(font)
             self.editor.set_line_spacing(line_spacing)
@@ -1570,7 +1649,7 @@ class CommandFileEditorDialog(QDialog):
         self.update_validation_status()
 
     def _warn_unknown_changed(self, checked: bool) -> None:
-        if is_ttl(self.path):
+        if self.is_ttl:
             self._ttl_warn_unknown = checked
             self._check_ttl()
         else:
@@ -1579,7 +1658,7 @@ class CommandFileEditorDialog(QDialog):
 
     def _text_changed(self) -> None:
         self._dirty = True
-        if is_ttl(self.path):
+        if self.is_ttl:
             self._check_ttl()
         self._refresh_completion_model()
         self.refresh_search_matches(reset=False)
@@ -1587,7 +1666,7 @@ class CommandFileEditorDialog(QDialog):
         self.update_validation_status()
 
     def _refresh_completion_model(self, prefix: str = "") -> None:
-        if is_ttl(self.path):
+        if self.is_ttl:
             self.completion_model.setStringList([])
             self.editor.set_completion_descriptions({})
             return
@@ -1730,6 +1809,12 @@ class CommandFileEditorDialog(QDialog):
         if hasattr(self, "workspace_splitter"):
             self.workspace_splitter.setSizes([0, max(700, self.width())])
 
+    def run_request(self) -> CommandRunRequest:
+        directory = None
+        if self.is_ttl and (self.path is None or self._dirty):
+            directory = self.path.parent if self.path else self.ttl_working_dir
+        return CommandRunRequest(self.text(), self.path, self.display_name(), ttl_snapshot_dir=directory)
+
     def send_to_selected_target(self) -> None:
         if not self.run_target_service:
             return
@@ -1743,12 +1828,7 @@ class CommandFileEditorDialog(QDialog):
             self.update_validation_status()
             QApplication.beep()
             return
-        request = CommandRunRequest(
-            text=self.text(),
-            path=self.path,
-            display_name=self.display_name(),
-        )
-        if not self.run_target_service.run(request, int(target_id)):
+        if not self.run_target_service.run(self.run_request(), int(target_id)):
             QApplication.beep()
 
     def show_find_bar(self) -> None:
@@ -1850,14 +1930,12 @@ class CommandFileEditorDialog(QDialog):
         self.status_label.setText(f"Replaced {len(matches)} match(es).")
 
     def update_window_state(self) -> None:
-        name = self.path.name if self.path else "Untitled command file"
         dirty = "*" if self._dirty else ""
-        self.setWindowTitle(f"{dirty}{name} - Command File Editor")
-        self.path_label.setText(str(self.path) if self.path else "Unsaved command file")
+        self.setWindowTitle(f"{dirty}{self.display_name()} - Command File Editor")
         self.stateChanged.emit()
 
     def update_validation_status(self) -> None:
-        if is_ttl(self.path):
+        if self.is_ttl:
             self.status_label.setText(self._ttl_status())
             self.stateChanged.emit()
             return
@@ -1909,6 +1987,7 @@ class CommandFileEditorDialog(QDialog):
     def new_file(self) -> None:
         if not self.confirm_save_or_discard_if_dirty():
             return
+        self.ttl_working_dir = default_ttl_draft_dir()
         self._set_path(None, text="")
         self._dirty = False
         self.update_window_state()
@@ -1927,12 +2006,16 @@ class CommandFileEditorDialog(QDialog):
         if path:
             self.load_path(Path(path))
 
-    def _set_path(self, path: Path | None, *, text: str | None = None) -> None:
-        ttl = is_ttl(path)
-        if is_ttl(self.path) or ttl:
+    def _set_path(self, path: Path | None, *, text: str | None = None, draft_language: str = "cpz") -> None:
+        ttl = is_ttl(path) if path else draft_language == "ttl"
+        if self.is_ttl or ttl:
             self.completer.popup().hide()
             self.editor.ttl_completion_callback = self._refresh_ttl_completions if ttl else None
         self.path = path
+        self.is_ttl = ttl
+        with QSignalBlocker(self.language_combo):
+            self.language_combo.setCurrentIndex(int(ttl))
+        self._update_draft_controls()
         active, inactive = (
             (self.ttl_highlighter, self.highlighter) if ttl else (self.highlighter, self.ttl_highlighter)
         )
@@ -1989,31 +2072,50 @@ class CommandFileEditorDialog(QDialog):
     def save(self) -> bool:
         if self.path is None:
             return self.save_as()
+        return self._save_to(self.path)
+
+    def _save_to(self, path: Path) -> bool:
         try:
-            self.file_service.save_text(self.path, self.text())
+            self.file_service.save_text(path, self.text())
         except OSError as exc:
             QMessageBox.warning(self, "Save Command File", str(exc))
             return False
+        if path != self.path:
+            self._set_path(path)
         self._dirty = False
         self.update_window_state()
-        if is_ttl(self.path):
+        if self.is_ttl:
             self.update_validation_status()
         else:
             self.status_label.setText(f"Saved {self.path}")
         return True
 
     def save_as(self) -> bool:
-        start = str(self.file_service.default_save_path(self.path))
-        path, _ = QFileDialog.getSaveFileName(
+        start = self.file_service.default_save_path(self.path)
+        if self.is_ttl and self.path is None:
+            start = start.with_suffix(".ttl")
+            if self.ttl_working_dir.is_dir():
+                start = self.ttl_working_dir / start.name
+        path, selected_filter = QFileDialog.getSaveFileName(
             self,
             "Save Command File",
-            start,
+            str(start),
             COMMAND_FILE_SAVE_FILTER,
+            TTL_SAVE_FILTER if self.is_ttl else "",
         )
         if not path:
             return False
-        self._set_path(Path(path))
-        return self.save()
+        destination = Path(path)
+        if not destination.suffix and (selected_filter == TTL_SAVE_FILTER or (not selected_filter and self.is_ttl)):
+            destination = destination.with_suffix(".ttl")
+            # The dialog could only confirm overwriting the name it returned.
+            if destination.exists() and QMessageBox.question(
+                self, "Save Command File", f"Replace {destination}?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            ) != QMessageBox.StandardButton.Yes:
+                return False
+        return self._save_to(destination)
 
     def run_buffer(self) -> None:
         if self.validation_errors():
@@ -2021,8 +2123,12 @@ class CommandFileEditorDialog(QDialog):
             QApplication.beep()
             return
         if self.run_callback:
-            self.run_callback(self.text(), self.path)
-            self.status_label.setText("Running saved macro." if is_ttl(self.path) else "Running editor buffer.")
+            request = self.run_request()
+            self.run_callback(request.script, request.path)
+            if self.is_ttl:
+                self.status_label.setText("Running macro snapshot." if request.ttl_snapshot_dir else "Running saved macro.")
+            else:
+                self.status_label.setText("Running editor buffer.")
 
     def reject(self) -> None:
         if self.confirm_discard_if_dirty():

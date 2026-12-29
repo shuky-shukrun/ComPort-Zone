@@ -7,7 +7,7 @@ from typing import Protocol
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QMenu, QStyle
 
-from ..command_file_service import is_ttl
+from ..command_file_service import TtlDraft
 from ..command_run_targets import CommandRunRequest, CommandRunTarget, CommandRunTargetService
 from ..icons import standard_icon
 
@@ -29,7 +29,7 @@ class TerminalSessionLike(Protocol):
 
     def run_script_text(
         self,
-        text: str,
+        text: str | TtlDraft,
         source_label: str = "Editor buffer",
         source_path: Path | None = None,
     ) -> bool | None:
@@ -37,15 +37,10 @@ class TerminalSessionLike(Protocol):
 
 
 class CommandFileEditorLike(Protocol):
-    path: Path | None
-
-    def display_name(self) -> str:
+    def run_request(self) -> CommandRunRequest:
         ...
 
     def refresh_run_targets(self) -> None:
-        ...
-
-    def text(self) -> str:
         ...
 
     def update_validation_status(self) -> None:
@@ -109,7 +104,7 @@ class CommandFileRunCoordinator:
             self._add_disabled_action(menu, "Open a command-file tab first")
             return
         if editor.validation_errors():
-            self._add_disabled_action(menu, "Save the macro before running" if is_ttl(editor.path) else "Fix syntax errors before running")
+            self._add_disabled_action(menu, "Fix syntax errors before running")
             return
         sessions = self.connected_sessions()
         if not sessions:
@@ -134,8 +129,11 @@ class CommandFileRunCoordinator:
         if not session.serial_client.is_connected:
             self._set_status(f"{session.tab_title} is not connected.")
             return False
+        return self._start(request, session)
+
+    def _start(self, request: CommandRunRequest, session: TerminalSessionLike) -> bool:
         started = session.run_script_text(
-            request.text,
+            request.script,
             source_label=request.source_label,
             source_path=request.path,
         )
@@ -162,19 +160,9 @@ class CommandFileRunCoordinator:
             return
         if editor.validation_errors():
             editor.update_validation_status()
-            self._set_status("Save the macro before running." if is_ttl(editor.path) else "Fix command-file syntax errors before running.")
+            self._set_status("Fix command-file syntax errors before running.")
             return
-        label = str(editor.path) if editor.path else editor.display_name()
-        started = session.run_script_text(
-            editor.text(),
-            source_label=label,
-            source_path=editor.path,
-        )
-        if started is False:
-            return
-        if self._focus_session is not None:
-            self._focus_session(session)
-        self._set_status(f"Running {editor.display_name()} in {session.tab_title}.")
+        self._start(editor.run_request(), session)
 
     def _add_disabled_action(self, menu: QMenu, text: str) -> None:
         action = menu.addAction(text)

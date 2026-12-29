@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..batch import BatchParseError, parse_hex_payload
-from ..command_file_service import COMMAND_FILE_FILTER, is_ttl
+from ..command_file_service import COMMAND_FILE_FILTER, TtlDraft, is_ttl
 from ..ttl import MacroError
 from ..icons import connection_state_icon, set_button_icon
 from ..models import (
@@ -1444,7 +1444,10 @@ class TerminalSessionWidget(QWidget):
             return False
         return self.run_script_text(script_text, source_label=str(path), source_path=path)
 
-    def run_script_text(self, script_text: str | None, *, source_label: str = "Editor buffer", source_path: Path | None = None) -> bool:
+    def run_script_text(
+        self, script_text: str | TtlDraft | None, *,
+        source_label: str = "Editor buffer", source_path: Path | None = None,
+    ) -> bool:
         try:
             result = self.controller.run_script_text(
                 script_text,

@@ -14,7 +14,7 @@ from .batch import (
     parse_hex_payload,
     substitute_batch_parameters,
 )
-from .command_file_service import CommandFileService, is_ttl
+from .command_file_service import CommandFileService, TtlDraft, is_ttl
 from .history import HistoryStore
 from .models import LanProfile, QuickCommand, SerialProfile, UdpProfile, UsbTmcProfile
 from .port_channel import INTERACTIVE, SerialEvent, decode_serial_bytes, format_hex_bytes
@@ -273,7 +273,7 @@ class TerminalSessionController:
 
     def run_script_text(
         self,
-        script_text: str | None,
+        script_text: str | TtlDraft | None,
         *,
         source_label: str = "Editor buffer",
         source_path: Path | None = None,
@@ -288,6 +288,11 @@ class TerminalSessionController:
                 status_text="A command file is already running. Stop it before starting another.",
                 busy=True,
             )
+        if isinstance(script_text, TtlDraft):
+            if not script_text.text.strip():
+                return ScriptRunResult(started=False, empty=True)
+            self.macro_runner.start(script_text, self.profile)
+            return ScriptRunResult(True, f"Running Tera Term draft: {source_label}")
         if source_path is not None and is_ttl(source_path):
             if not source_path.is_file():
                 raise MacroError(f"Saved Tera Term macro not found: {source_path}")

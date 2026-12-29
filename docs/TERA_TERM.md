@@ -1,8 +1,9 @@
-# Running saved Tera Term macros
+# Running Tera Term macros
 
-Open a trusted `.ttl` file and select the connected terminal that should receive
-its commands. ComPort Zone passes the original file path to the official
-Tera Term macro engine. The selected ComPort Zone session owns the connection
+Open a trusted `.ttl` file or choose **+ → New Command File** and switch
+**Language** to **TTL**. Select the connected terminal that should receive
+the commands and click **Run**. ComPort Zone uses the official Tera Term
+macro engine. The selected ComPort Zone session owns the connection
 and shows TX and RX. No Tera Term terminal or second COM handle is needed.
 
 **Run only trusted macros.** The native engine can operate on local files,
@@ -73,8 +74,36 @@ line-delimited events including raw RX in the `hex` field.
 
 ## Editing macros
 
-Open a `.ttl` file or use **Save As** with the Tera Term extension. The editor
-recognizes the extension in any letter case. Highlighting, autocomplete and live
+New tabs start in **CPZ** mode. Switch a draft between **CPZ** and **TTL**
+without losing text or undo history. **Ctrl+S** opens **Save As** with the
+selected language's extension. After opening or saving a file, its extension
+determines the language. The editor recognizes `.ttl` in any letter case.
+When quitting the app, choose **Keep Draft** to restore an unsaved TTL tab
+with its text, language and working folder next time. **Discard** removes
+the draft. Restoring a tab never runs it.
+
+### Running without saving
+
+Both **Run** and **Run in Terminal** use the text in the editor when you start
+the run. You can keep editing for the next run. The asterisk stays on an
+unsaved tab.
+
+| Editor state | File opened by Tera Term |
+| --- | --- |
+| New TTL draft | A temporary `.ttl` file in **Working folder** |
+| Edited `.ttl` file | A temporary `.ttl` file beside the original |
+| Saved, unchanged `.ttl` file | The original file |
+
+The default working folder is `%LOCALAPPDATA%\ComPortZone\Drafts`. Choose
+**Working folder…** to use an existing directory for relative `include`
+paths and logs. The folder must be writable. CPZ removes the temporary
+file when the macro finishes, stops or fails. Logs and other files the macro
+creates remain. If the macro relies on its exact filename, save it before
+running. Quick Files, the terminal's Run dialog and the CLI use saved files.
+
+### Syntax highlighting
+
+Highlighting, autocomplete and live
 checks work without installing Tera Term or connecting to a device. Control words, terminal
 commands, built-ins, system variables, labels, numbers, strings and comments
 have distinct colors in light and dark themes. Character codes such as `#13`
@@ -117,8 +146,8 @@ and checks common command arguments. It never runs code, evaluates variables
 or opens included files. A label defined in an include can therefore produce
 a warning.
 
-Save edits before running. The checks are advisory and Tera Term makes the
-final syntax decision when it runs the saved file. CPZ parameter substitution
+The checks are advisory and Tera Term makes the
+final syntax decision when it runs the macro. CPZ parameter substitution
 stays off for TTL. The CLI's `validate file.ttl` exits
 2 without executing the file. `--param` is a CPZ-only option. TTL controls
 its own timeouts and failure handling.
@@ -167,7 +196,7 @@ supported command can be valid in the current session.
 | Errors | The bridge reports native error dialogs, failed writes, lost connections and unknown terminal operations. `--non-interactive` rejects native modal prompts. Use `setexitcode` to signal a failed application-level check. A wait timeout by itself does not fail a run. CLI exit codes 1–255 pass through, other nonzero statuses are reported and mapped to 1. Ctrl+C returns 130. |
 
 The engine reads the file using its own encoding rules. For non-ASCII text,
-use UTF-8 with a BOM. CPZ saves edited TTL files in that form. Unmarked files
+use UTF-8 with a BOM. CPZ writes saved macros and draft snapshots in that form. Unmarked files
 may be interpreted using a legacy encoding by TTPMACRO. Running the saved
 file leaves it unchanged. The pinned runtime uses a `MAX_PATH` filename buffer.
 

@@ -18,6 +18,8 @@ class FakeTerminal:
 
 class FakeCommandEditor:
     path = None
+    is_ttl = False
+    ttl_working_dir = Path()
 
     def text(self) -> str:
         return "SEND *IDN?\n"

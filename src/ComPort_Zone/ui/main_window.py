@@ -44,7 +44,7 @@ from ..quick_actions_panel import (
 from ..quick_actions_sidebar import QuickActionsSidebar, QuickActionsSidebarActions
 from ..app_settings_controller import AppSettingsController
 from ..command_editor import CommandEditorQuickActionCallbacks, CommandEditorSources, CommandFileEditorDialog
-from ..command_file_service import COMMAND_FILE_FILTER, looks_like_command_file
+from ..command_file_service import COMMAND_FILE_FILTER, TtlDraft, looks_like_command_file
 from ..command_registry import CommandPaletteEntry, CommandRegistry
 from ..command_run_targets import CommandRunRequest, CommandRunTarget
 from ..control_panel_catalog import (
@@ -911,7 +911,7 @@ class MainWindow(QMainWindow):
         )
 
     def new_command_file_editor(self) -> None:
-        self.add_command_file_tab()
+        self.add_command_file_tab().editor.setFocus()
 
     def open_command_file_editor(self, path: Path | str | None = None) -> None:
         if path is None:
@@ -978,9 +978,18 @@ class MainWindow(QMainWindow):
         self.activateWindow()
 
     def add_command_file_tab(self, path: Path | None = None, state: CommandFileTabState | None = None) -> CommandFileEditorDialog:
+        if state and state.path:
+            path = Path(state.path)
+        names = {item.display_name() for item in self.iter_command_file_editors() if item.path is None}
+        number = 1
+        while f"Untitled {number}" in names:
+            number += 1
         editor = CommandFileEditorDialog(
             sources=self.command_editor_sources(),
             path=path,
+            draft_name=f"Untitled {number}",
+            draft_language=state.draft_language if state else "cpz",
+            ttl_working_dir=Path(state.ttl_working_dir) if state and state.ttl_working_dir else None,
             # A tab is built before it is on screen (and, on workspace restore,
             # before the main window is shown at all), so an unreadable file is
             # reported below through the status bar instead of a modal dialog that
@@ -1043,13 +1052,8 @@ class MainWindow(QMainWindow):
             self.settings.drawer_page_index,
         )
         editor.apply_editor_font(self.editor_font(), self.settings.terminal_line_spacing)
-        if state is not None:
-            if state.text or state.dirty or not state.path:
-                editor.restore_text(state.text, dirty=state.dirty)
-            if state.path:
-                editor.path = Path(state.path)
-                editor.update_window_state()
-                editor.update_validation_status()
+        if state is not None and (state.text or state.dirty or not state.path):
+            editor.restore_text(state.text, dirty=state.dirty)
         if editor.load_error:
             name = editor.path.name if editor.path else "command file"
             message = f"Could not open {name}: {editor.load_error}"
@@ -1071,7 +1075,7 @@ class MainWindow(QMainWindow):
         self.save_settings()
         return editor
 
-    def run_command_editor_buffer(self, text: str, path: Path | None) -> None:
+    def run_command_editor_buffer(self, text: str | TtlDraft, path: Path | None) -> None:
         session = self.current_session()
         if not session:
             self.set_status("No active session to run command file.")
@@ -1583,7 +1587,10 @@ class MainWindow(QMainWindow):
     def close_session(self, index: int) -> bool:
         return self.tab_workspace.close_session(index)
 
-    def confirm_close_command_file_tab(self, editor: CommandFileEditorDialog) -> bool:
+    def confirm_close_command_file_tab(
+        self, editor: CommandFileEditorDialog, *,
+        discard_on_exit: list[CommandFileEditorDialog] | None = None,
+    ) -> bool:
         if not editor.is_dirty():
             return True
         message = QMessageBox(self)
@@ -1591,6 +1598,10 @@ class MainWindow(QMainWindow):
         message.setText(f"Save changes to {editor.display_name()} before closing?")
         message.setIcon(QMessageBox.Icon.Warning)
         save_button = message.addButton("Save", QMessageBox.ButtonRole.AcceptRole)
+        keep_button = None
+        if discard_on_exit is not None and editor.path is None and editor.is_ttl:
+            keep_button = message.addButton("Keep Draft", QMessageBox.ButtonRole.ActionRole)
+            message.setInformativeText("Keep Draft restores this macro in your workspace the next time you open the app.")
         discard_button = message.addButton("Discard", QMessageBox.ButtonRole.DestructiveRole)
         cancel_button = message.addButton(QMessageBox.StandardButton.Cancel)
         message.setDefaultButton(save_button)
@@ -1598,7 +1609,12 @@ class MainWindow(QMainWindow):
         clicked = message.clickedButton()
         if clicked is save_button:
             return editor.save()
+        if keep_button is not None and clicked is keep_button:
+            return True
         if clicked is discard_button:
+            if keep_button is not None:
+                discard_on_exit.append(editor)
+                return True
             editor._dirty = False
             editor.update_window_state()
             return True
@@ -2767,13 +2783,23 @@ class MainWindow(QMainWindow):
         self.workspace_settings_controller.save_settings()
 
     def closeEvent(self, event) -> None:
+        discard_on_exit = []
         for editor in self.iter_command_file_editors():
-            if not self.confirm_close_command_file_tab(editor):
+            if not self.confirm_close_command_file_tab(editor, discard_on_exit=discard_on_exit):
                 event.ignore()
                 return
+        # Workspace capture retains even clean untitled buffers. Remove discarded
+        # drafts only after all the other close prompts have been accepted.
+        for editor in discard_on_exit:
+            self.tabs.removeTab(self.tabs.indexOf(editor))
+            editor.deleteLater()
         if self.settings.clear_history_on_exit:
             self.history_catalog.clear()
-        self.save_settings()
+        saved = self.workspace_settings_controller.save_settings()
+        if not saved and any(e.is_ttl and e.path is None and e.is_dirty() for e in self.iter_command_file_editors()):
+            QMessageBox.warning(self, "Keep Draft", "Could not save the workspace. Save your macro before closing.")
+            event.ignore()
+            return
         for control_panel in self.iter_control_panels():
             control_panel.shutdown()
         self.control_panel_runs.shutdown()

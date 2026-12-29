@@ -417,22 +417,33 @@ class CommandFileTabState:
     path: str = ""
     text: str = ""
     dirty: bool = False
+    draft_language: str = "cpz"
+    ttl_working_dir: str = ""
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "path": self.path,
             "text": self.text,
             "dirty": self.dirty,
         }
+        if not self.path and self.draft_language == "ttl":
+            payload["draft_language"] = "ttl"
+            if self.ttl_working_dir:
+                payload["ttl_working_dir"] = self.ttl_working_dir
+        return payload
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> "CommandFileTabState":
         if not data:
             return cls()
+        path = str(data.get("path", ""))
+        ttl_draft = not path and data.get("draft_language") == "ttl"
         return cls(
-            path=str(data.get("path", "")),
+            path=path,
             text=str(data.get("text", "")),
             dirty=bool(data.get("dirty", False)),
+            draft_language="ttl" if ttl_draft else "cpz",
+            ttl_working_dir=str(data.get("ttl_working_dir") or "") if ttl_draft else "",
         )
 
 

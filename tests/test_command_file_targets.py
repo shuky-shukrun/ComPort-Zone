@@ -59,6 +59,9 @@ class FakeEditor:
     def text(self) -> str:
         return self._text
 
+    def run_request(self) -> CommandRunRequest:
+        return CommandRunRequest(self.text(), self.path, self.display_name())
+
     def update_validation_status(self) -> None:
         self.validation_updates += 1
 

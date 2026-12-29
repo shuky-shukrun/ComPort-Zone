@@ -1,6 +1,7 @@
 """Portable TTL routing/host tests. Native tests live in test_ttl_windows."""
 
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -11,12 +12,12 @@ from PySide6.QtWidgets import QApplication
 from ComPort_Zone.cli.main import cli
 from ComPort_Zone.command_editor import CommandFileEditorDialog
 from ComPort_Zone.command_editor_core import CommandEditorSources
-from ComPort_Zone.command_file_service import CommandFileService, looks_like_command_file
+from ComPort_Zone.command_file_service import CommandFileService, TtlDraft, looks_like_command_file
 from ComPort_Zone.control_panel_engine import POLL_CANCELLED, SessionPollDispatcher
 from ComPort_Zone.models import SerialProfile
 from ComPort_Zone.raw_transport import SerialRawTransport
 from ComPort_Zone.terminal_session_controller import TerminalSessionController
-from ComPort_Zone.ttl import MacroError, run_macro
+from ComPort_Zone.ttl import MacroError, MacroRunner, run_macro
 from ComPort_Zone.ttl.host import MacroHost, ReceiveBuffer, decode_send
 from tests.fakes.fake_serial_transport import FakeSerialTransport
 from tests.test_control_panel_engine import make_entry, make_request
@@ -100,7 +101,7 @@ class MacroHostTests(unittest.TestCase):
             self.assertEqual(req.result_queue.get(timeout=1).status, POLL_CANCELLED)
         self.assertEqual(self.transport._raw.writes, [])
 
-    def test_no_unsaved_or_missing_file_execution(self):
+    def test_saved_run_rejects_missing_or_externally_changed_file(self):
         path = self.root / "absent.ttl"
         with self.assertRaisesRegex(MacroError, "Save"):
             run_macro(path, self.transport, self.profile)
@@ -114,6 +115,71 @@ class MacroHostTests(unittest.TestCase):
                 "send 'edited'", source_path=path, set_last_script_path=Mock(),
                 collect_parameter_values=Mock(), parameter_prompt=Mock(),
             )
+
+    def test_snapshot_lives_until_stop_and_never_enters_batch_parser(self):
+        controller = TerminalSessionController(
+            self.profile, history_commands=[], parameter_prompt=Mock(), transport=self.transport,
+        )
+        self.addCleanup(controller.close)
+        original = self.root / "saved.TTL"
+        original.write_bytes(b"send 'original'")
+        draft = TtlDraft("send 'héllo {{name}}'\n", self.root)
+        active = threading.Event()
+        path_changed = Mock()
+        collect = Mock()
+
+        def wait_for_stop(*args, stop, **kwargs):
+            active.set()
+            stop.wait(4)
+            return 0
+
+        def run(script):
+            return controller.run_script_text(
+                script, source_path=original, set_last_script_path=path_changed,
+                collect_parameter_values=collect, parameter_prompt=Mock(),
+            )
+
+        with patch("ComPort_Zone.ttl.run_macro", side_effect=wait_for_stop) as native:
+            self.assertTrue(run(TtlDraft("  ", self.root)).empty)
+            self.assertTrue(run(draft).started)
+            try:
+                self.assertTrue(active.wait(2))
+                path = native.call_args.args[0]
+                self.assertEqual(path.parent, self.root)
+                self.assertEqual(path.suffix, ".ttl")
+                self.assertNotEqual(path, original)
+                self.assertTrue(path.read_bytes().startswith(b"\xef\xbb\xbf"))
+                self.assertEqual(CommandFileService().load_text(path), draft.text)
+                self.assertTrue(run(draft).busy)
+                self.assertEqual(set(self.root.iterdir()), {path, original})
+                collect.assert_not_called()
+                path_changed.assert_not_called()
+            finally:
+                controller.stop_script()
+        self.assertEqual(list(self.root.iterdir()), [original])
+        self.assertEqual(original.read_bytes(), b"send 'original'")
+
+    def test_snapshot_cleanup_on_success_failure_and_startup_error(self):
+        runner = MacroRunner(self.transport)
+        self.addCleanup(runner.stop)
+        folder = self.root / "Drafts"
+        draft = TtlDraft("send 'one'", folder)
+        with self.assertRaisesRegex(MacroError, "working folder"):
+            runner.start(draft, self.profile)
+        self.assertFalse(folder.exists())
+        with patch("ComPort_Zone.ttl.default_ttl_draft_dir", return_value=folder), \
+                patch("ComPort_Zone.ttl.Thread.start", side_effect=RuntimeError("start failed")):
+            with self.assertRaisesRegex(RuntimeError, "start failed"):
+                runner.start(draft, self.profile)
+        self.assertEqual(list(folder.iterdir()), [])
+        log = folder / "capture.bin"
+        log.write_bytes(b"keep")
+        for outcome in (0, 7, MacroError("failed")):
+            with self.subTest(outcome=outcome), patch("ComPort_Zone.ttl.run_macro", side_effect=[outcome]) as native:
+                runner.start(draft, self.profile)
+                runner.stop()
+                native.assert_called_once()
+                self.assertEqual(list(folder.iterdir()), [log])
 
     def test_cli_never_parses_ttl_as_batch_or_opens_port_without_runtime(self):
         path = self.root / "probe.TtL"
@@ -153,8 +219,8 @@ class MacroEditorTests(unittest.TestCase):
                 run.assert_called_once_with(editor.text(), path)
                 editor.setPlainText("send 'new'")
                 editor.run_buffer()
-                self.assertEqual(run.call_count, 1)
-                self.assertIn("Save", editor.status_label.text())
+                run.assert_called_with(TtlDraft("send 'new'", path.parent), path)
+                self.assertTrue(editor.is_dirty())
                 self.assertTrue(editor.save())
                 validate.assert_not_called()
             editor.new_file()

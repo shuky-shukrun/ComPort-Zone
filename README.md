@@ -156,7 +156,7 @@ comport-zone
 
 ## Command files
 
-Saved [Tera Term macros (`.ttl`)](docs/TERA_TERM.md) run on Windows with the optional official macro runtime. Install it once with `.\scripts\install_ttl_runtime.ps1`, then select a connected terminal or use `comport-zone run file.ttl --host 127.0.0.1 --tcp-port 5025`. ComPort Zone owns the connection and displays TX/RX.
+[Tera Term macros (`.ttl`)](docs/TERA_TERM.md) run on Windows with the optional official macro runtime. Install it once with `.\scripts\install_ttl_runtime.ps1`. Choose **+ → New Command File**, switch **Language** to **TTL**, select a connected terminal and click **Run** to try a macro without saving. For a saved file, you can also use `comport-zone run file.ttl --host 127.0.0.1 --tcp-port 5025`. ComPort Zone owns the connection and displays TX/RX.
 
 The editor [highlights TTL, offers autocomplete and checks for common mistakes](docs/TERA_TERM.md#editing-macros) even without the runtime. Type two characters or press **Ctrl+Space** for suggestions and **Tab** to accept. Hover over an underline to see a syntax error, warning or CPZ compatibility note.
 

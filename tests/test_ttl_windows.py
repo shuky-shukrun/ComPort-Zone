@@ -2,6 +2,7 @@
 
 import _thread
 import json
+import select
 import socket
 import subprocess
 import sys
@@ -13,7 +14,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from click.testing import CliRunner
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QFileDialog, QMenu
 
 from ComPort_Zone import app
 from ComPort_Zone.cli.main import cli
@@ -29,6 +30,9 @@ NATIVE = sys.platform == "win32" and (runtime_directory() / "ttpmacro.exe").is_f
 
 
 def wait_for(predicate, *, timeout=6, qt=None):
+    # After other widget tests the main thread can own Windows message
+    # windows. Keep dispatching while TTPMACRO establishes its DDE link.
+    qt = qt or QApplication.instance()
     deadline = time.monotonic() + timeout
     while not predicate():
         if time.monotonic() > deadline:
@@ -36,6 +40,10 @@ def wait_for(predicate, *, timeout=6, qt=None):
         if qt:
             qt.processEvents()
         time.sleep(0.01)
+
+
+def wait_for_readable(sock):
+    wait_for(lambda: select.select([sock], [], [], 0)[0], timeout=sock.gettimeout())
 
 
 @unittest.skipUnless(NATIVE, "Install the pinned Tera Term macro runtime to run Windows DDE tests")
@@ -197,6 +205,7 @@ gethostname namevar
 send namevar
 end
 """), profile)
+                wait_for_readable(first)
                 self.assertEqual(first.recv(1), b"")
             second, _ = listener.accept()
             with second:
@@ -217,6 +226,7 @@ end
             ]
             with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
                 try:
+                    wait_for_readable(device)
                     data, remote = device.recvfrom(128)
                     self.assertEqual(data, b"\0\xff")
                     device.sendto(b"OK", remote)
@@ -348,6 +358,7 @@ end
                         conn, _ = listener.accept()
                         with conn:
                             conn.settimeout(6)
+                            wait_for_readable(conn)
                             with conn.makefile("rb") as stream:
                                 self.assertEqual(stream.read(5), b"PING\r")
                                 conn.sendall(b"PO")
@@ -364,6 +375,66 @@ end
                 self.assertEqual("".join(e["data"] for e in events if e["type"] == "rx"), "PONG\r\n")
                 self.assertIn("TX> PING", log.read_text())
                 self.assertEqual(self.path.read_bytes(), original)
+
+    def test_gui_ttl_draft_and_modified_macro_use_relative_files_and_clean_up(self):
+        qt = QApplication.instance() or QApplication([])
+        self.script("send 'ON DISK'")
+        original = self.path.read_bytes()
+        (self.root / "nested.ttl").write_text("send 'INCLUDED'", encoding="ascii")
+        with patch.object(app, "default_config_path", return_value=self.root / "settings.json"), \
+                patch.object(app.MainWindow, "confirm_close_command_file_tab", return_value=True), \
+                patch("PySide6.QtWidgets.QMessageBox.critical", side_effect=AssertionError), \
+                patch.object(app.MainWindow, "prompt_current_session_settings"), \
+                patch.object(app.MainWindow, "prompt_session_settings"), \
+                socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            listener.settimeout(4)
+            window = app.MainWindow()
+            try:
+                session = window.current_session()
+                session._replace_controller(LanProfile(host="127.0.0.1", port=listener.getsockname()[1]), "lan")
+                session.toggle_connection()
+                conn, _ = listener.accept()
+                with conn:
+                    conn.settimeout(4)
+                    editor = window.add_command_file_tab()
+                    editor.language_combo.setCurrentText("TTL")
+                    with patch.object(QFileDialog, "getExistingDirectory", return_value=str(self.root)):
+                        editor.working_folder_button.click()
+                    editor.setPlainText(
+                        "logopen 'draft.bin' 1 0\nlogwrite 'keep'\nlogclose\n"
+                        "include 'nested.ttl'\nwait 'go'\nsend '{{literal}}'"
+                    )
+                    editor.run_button.click()
+                    self.assertIs(window.current_session(), session)
+                    wait_for_readable(conn)
+                    self.assertEqual(conn.recv(64), b"INCLUDED")
+                    self.assertEqual(len(list(self.root.glob("cpz-*.ttl"))), 1)
+                    self.assertTrue(editor.is_dirty())
+                    self.assertIsNone(editor.path)
+                    editor.setPlainText("send 'NEXT RUN'")
+                    conn.sendall(b"go")
+                    self.assertEqual(conn.recv(64), b"{{literal}}")
+                    wait_for(lambda: not session.is_script_active(), qt=qt)
+                    self.assertEqual(list(self.root.glob("cpz-*.ttl")), [])
+                    self.assertEqual((self.root / "draft.bin").read_bytes(), b"keep")
+
+                    modified = window.add_command_file_tab(path=self.path)
+                    modified.setPlainText("include 'nested.ttl'\nwait 'forever'")
+                    menu = QMenu(window)
+                    window.populate_run_editor_menu(menu, modified)
+                    menu.actions()[0].trigger()
+                    wait_for_readable(conn)
+                    self.assertEqual(conn.recv(64), b"INCLUDED")
+                    self.assertTrue(modified.is_dirty())
+                    self.assertEqual(len(list(self.root.glob("cpz-*.ttl"))), 1)
+                    session.stop_script()
+                    self.assertEqual(list(self.root.glob("cpz-*.ttl")), [])
+                    self.assertEqual(self.path.read_bytes(), original)
+            finally:
+                window.close()
+                window.deleteLater()
 
     def test_gui_saved_editor_quick_file_pause_resume_and_stop(self):
         qt = QApplication.instance() or QApplication([])
@@ -389,6 +460,7 @@ end
                     editor = window.add_command_file_tab(path=self.path)
                     editor.send_to_selected_target()
                     self.assertIs(window.current_session(), session)
+                    wait_for_readable(conn)
                     self.assertEqual(conn.recv(64), b"READY")
                     self.assertTrue(session.is_script_active())
                     session.script_pause_button.click()
@@ -409,6 +481,7 @@ end
                         self.assertIn(expected, transcript)
                     window.settings.quick_files = [QuickFile(id="test", label="Test", path=str(self.path))]
                     window.run_quick_file_id("test")
+                    wait_for_readable(conn)
                     self.assertEqual(conn.recv(64), b"READY")
                     session.stop_script()
             finally:

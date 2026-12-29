@@ -199,7 +199,7 @@ Important model groups:
 - `AppSettings`: top-level persisted settings, quick actions, command history, restored tabs, UI preferences, app schema version.
 - App-level drawer preferences on `AppSettings`: collapsed state, drawer width, and selected Quick Commands/Quick Files page.
 - `TerminalSessionState`: persisted terminal tab state, including title, transport kind/profile, serial profile, terminal text, command draft, send mode, connect-on-launch flag.
-- `CommandFileTabState`: persisted command-file editor state, including path, unsaved text, dirty state, send target preference.
+- `CommandFileTabState` stores the path, unsaved text, dirty state and optional TTL draft language and working folder.
 - `SerialProfile`: serial connection fields such as port, baudrate, line ending, parity, stop bits, DTR/RTS.
 - `LanProfile`: raw TCP endpoint fields such as host, port, line ending, timeout, and auto-reconnect.
 - `QuickCommand`: saved command snippet with label, command text, send mode, group, optional line-ending override.

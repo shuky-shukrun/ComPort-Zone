@@ -144,13 +144,15 @@ Serial events arrive from the transport event queue. The terminal widget drains 
 
 ### Command-File Run
 
-The extension check in `command_file_service.is_ttl` happens before CPZ parsing,
-parameter collection, and editor validation. The editor attaches one highlighter
-at a time, including on Open and Save As. For TTL, `ttl/syntax.py` supplies the
+The editor uses the draft language selector for untitled tabs and
+`command_file_service.is_ttl` for file paths. Workspace capture stores optional
+TTL draft settings with the text and dirty flag. Older drafts default to CPZ.
+The editor attaches one highlighter at a time, including on language changes,
+Open and Save As. For TTL, `ttl/syntax.py` supplies the
 keyword catalog and tokenizer shared by `ttl_highlighting.py` and the Qt-free
 checker in `ttl/validation.py`. The highlighter tracks block comments across
 lines. The editor overlays whole-buffer diagnostics alongside search matches.
-Static findings are advisory. Unsaved macros still require saving before Run.
+Static findings are advisory.
 
 The TTL checker collects variable and label names in the same pass as diagnostics.
 `ttl/completion.py` uses those names, the keyword catalog and the cursor's line
@@ -164,8 +166,13 @@ reuses one modeless `ui/dialogs/ttl_reference.py` dialog. The Qt-free
 unsupported-command list, adds support constraints and examples, and owns
 search. Only an explicit **Open manual** action opens an external page.
 
-Saved `.ttl` files use the Qt-free `ttl` package. The desktop controller selects
-`MacroRunner` for the run lifecycle
+The Run button and terminal menu use the same `CommandRunRequest`. For a
+new or edited macro it carries the text and snapshot directory. The controller
+routes a `TtlDraft` to `MacroRunner` before CPZ parsing or parameter collection.
+The runner writes a unique UTF-8 BOM snapshot in the draft working directory
+or beside the edited file. Its worker owns cleanup through native process exit,
+independently of the editor tab. Clean macros retain their original path.
+The desktop controller selects `MacroRunner` for the run lifecycle
 and exposes the same `BatchRunSnapshot` to terminal controls and panel scheduling.
 CLI `run`, `files run`, and REPL `/run` call `run_macro` synchronously.
 
