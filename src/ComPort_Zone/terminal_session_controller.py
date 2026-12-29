@@ -14,11 +14,13 @@ from .batch import (
     parse_hex_payload,
     substitute_batch_parameters,
 )
+from .command_file_service import CommandFileService, is_ttl
 from .history import HistoryStore
 from .models import LanProfile, QuickCommand, SerialProfile, UdpProfile, UsbTmcProfile
 from .port_channel import INTERACTIVE, SerialEvent, decode_serial_bytes, format_hex_bytes
 from .session_log import SessionLogger
 from .transports import TransportAdapter, create_transport_adapter
+from .ttl import MacroError, MacroRunner
 
 # Quiet read window held after a manual send so an immediate device reply is
 # captured in-order on the terminal's own (source="") transaction and can't be
@@ -85,6 +87,7 @@ class TerminalSessionController:
         # The terminal drains this monitor subscription for display; the batch
         # runner gets its own private subscription via the factory below.
         self.monitor_queue = self.transport.subscribe_monitor()
+        self.macro_runner = MacroRunner(self.transport)
         self.batch_runner = BatchRunner(
             emit_event=self.transport.emit_event,
             send_text=self.transport.send_text,
@@ -97,6 +100,7 @@ class TerminalSessionController:
 
     def close(self) -> None:
         """Release the terminal's monitor subscription (call on tab close)."""
+        self.macro_runner.stop()
         try:
             self.transport.unsubscribe_monitor(self.monitor_queue)
         except Exception:
@@ -269,7 +273,7 @@ class TerminalSessionController:
 
     def run_script_text(
         self,
-        script_text: str,
+        script_text: str | None,
         *,
         source_label: str = "Editor buffer",
         source_path: Path | None = None,
@@ -277,14 +281,22 @@ class TerminalSessionController:
         parameter_prompt: ParameterPrompt,
         set_last_script_path: Callable[[Path], None],
     ) -> ScriptRunResult:
-        snapshot = self.batch_runner.snapshot()
+        snapshot = self.script_snapshot()
         if snapshot.is_running or snapshot.is_stopping:
             return ScriptRunResult(
                 started=False,
                 status_text="A command file is already running. Stop it before starting another.",
                 busy=True,
             )
-        if not script_text.strip():
+        if source_path is not None and is_ttl(source_path):
+            if not source_path.is_file():
+                raise MacroError(f"Saved Tera Term macro not found: {source_path}")
+            if script_text is not None and script_text != CommandFileService().load_text(source_path):
+                raise MacroError("Save or reload the Tera Term macro before running it.")
+            set_last_script_path(source_path.parent)
+            self.macro_runner.start(source_path, self.profile)
+            return ScriptRunResult(True, f"Running Tera Term macro: {source_label}")
+        if not script_text or not script_text.strip():
             return ScriptRunResult(started=False, empty=True)
 
         parameter_occurrences = find_batch_parameters(script_text)
@@ -322,16 +334,19 @@ class TerminalSessionController:
         )
 
     def stop_script(self) -> None:
-        self.batch_runner.stop()
+        self._active_runner().stop()
+
+    def _active_runner(self) -> BatchRunner | MacroRunner:
+        return self.macro_runner if self.macro_runner.is_running else self.batch_runner
 
     def pause_script(self) -> bool:
-        return self.batch_runner.pause()
+        return self._active_runner().pause()
 
     def resume_script(self) -> bool:
-        return self.batch_runner.resume()
+        return self._active_runner().resume()
 
     def script_snapshot(self) -> BatchRunSnapshot:
-        return self.batch_runner.snapshot()
+        return self._active_runner().snapshot()
 
     def start_logging(self, path: str | Path) -> None:
         self.logger.open(path)

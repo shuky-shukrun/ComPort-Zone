@@ -47,6 +47,7 @@ class FakeSerialTransport:
         self._channel = PortChannel(self._raw, hub=self._hub)
         self._channel.start()
         self._lock = Lock()
+        self.poll_lock = Lock()
         self._response_queue: deque[bytes] = deque()
         self._pending_rx: list[bytes] = []
         self._connected = False

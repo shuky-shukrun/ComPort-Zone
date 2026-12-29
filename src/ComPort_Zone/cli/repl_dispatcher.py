@@ -12,7 +12,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, TextIO
 
+from ..command_file_service import is_ttl
 from ..core.batch import parse_batch_template, find_batch_parameters
+from ..ttl import run_macro
 from ..core.library_lookup import (
     AmbiguousIdentifierError,
     EntryNotFoundError,
@@ -469,6 +471,29 @@ class ReplDispatcher:
                 idx += 2
                 continue
             self.state.output.error(f"/run: unexpected argument {token!r}")
+            return
+
+        if is_ttl(path):
+            if params:
+                self.state.output.error("/run: --param is for CPZ command files only.")
+                return
+
+            def show_tx(event) -> None:
+                # The REPL printer already monitors RX and connection events.
+                if event.kind == "tx":
+                    self.state.output.event("tx", display=event.message)
+
+            try:
+                status = run_macro(path, self.state.transport, self.state.profile, on_event=show_tx)
+            except KeyboardInterrupt:
+                self.state.output.error("/run interrupted.")
+            except (RuntimeError, OSError, ValueError) as exc:
+                self.state.output.error(f"/run failed: {exc}")
+            else:
+                if status:
+                    self.state.output.error(f"Tera Term macro exited with code {status}.")
+                else:
+                    self.state.output.status("Tera Term macro finished.")
             return
 
         try:

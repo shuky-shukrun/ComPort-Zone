@@ -44,7 +44,7 @@ from ..quick_actions_panel import (
 from ..quick_actions_sidebar import QuickActionsSidebar, QuickActionsSidebarActions
 from ..app_settings_controller import AppSettingsController
 from ..command_editor import CommandEditorQuickActionCallbacks, CommandEditorSources, CommandFileEditorDialog
-from ..command_file_service import looks_like_command_file
+from ..command_file_service import COMMAND_FILE_FILTER, looks_like_command_file
 from ..command_registry import CommandPaletteEntry, CommandRegistry
 from ..command_run_targets import CommandRunRequest, CommandRunTarget
 from ..control_panel_catalog import (
@@ -919,7 +919,7 @@ class MainWindow(QMainWindow):
                 self,
                 "Open Command File Editor",
                 start_dir,
-                "Command Files (*.cpz *.txt *.cmd *.scr);;ComPort Zone Files (*.cpz);;All Files (*)",
+                COMMAND_FILE_FILTER,
             )
             if not selected:
                 return
@@ -2098,7 +2098,7 @@ class MainWindow(QMainWindow):
                 self,
                 "Add Command File",
                 start_dir,
-                "Command Files (*.cpz *.txt *.cmd *.scr);;ComPort Zone Files (*.cpz);;All Files (*)",
+                COMMAND_FILE_FILTER,
             )
             if not path:
                 return

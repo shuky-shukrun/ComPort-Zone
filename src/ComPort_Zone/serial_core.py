@@ -288,6 +288,17 @@ class SerialClient:
 
     # -- control lines ------------------------------------------------------
 
+    def configure_serial(self, baudrate: int, flow_control: str) -> bool:
+        raw = self._raw
+        if not raw or not raw.configure_serial(baudrate, flow_control):
+            return False
+        for profile in (self._profile, self._desired_profile):
+            if profile is not None:
+                profile.baudrate = baudrate
+                profile.flow_control = flow_control
+        self._emit("status", f"Serial settings changed to {baudrate} baud, flow control {flow_control}.")
+        return True
+
     def set_dtr(self, value: bool) -> bool:
         return self._set_signal("dtr", bool(value))
 

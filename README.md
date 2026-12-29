@@ -156,6 +156,8 @@ comport-zone
 
 ## Command files
 
+Saved [Tera Term macros (`.ttl`)](docs/TERA_TERM.md) run on Windows with the optional official macro runtime. Install it once with `.\scripts\install_ttl_runtime.ps1`, then select a connected terminal or use `comport-zone run file.ttl --host 127.0.0.1 --tcp-port 5025`. ComPort Zone owns the connection and displays TX/RX.
+
 Plain-text command files (run from a terminal tab's **Run** button, the drawer, or `comport-zone run`) send each non-empty line as a command. They also support a small DSL:
 
 Start with the [command-file guide](docs/COMMAND_FILES.md) for step-by-step desktop and CLI instructions, the full command reference, and a [runnable scripting example](src/ComPort_Zone/assets/example-scripting.cpz). The example uses the local TCP echo server, so you can try loops, response capture, variables, conditions, and logging without a device. Fresh installations include **Scripting (loops and capture)** in the Files drawer.
@@ -267,6 +269,7 @@ Run `comport-zone` with no arguments (or `gui`) for the desktop app, or a subcom
 | `hex 55 AA 01 0D --port COM3` | Send raw bytes. |
 | `listen --port COM3 --timestamps --duration 10` | Stream RX as text or hex, with optional logging. |
 | `run file.cpz --port COM3 --param NAME=VALUE` | Run a command file with parameters. |
+| `run file.ttl --host 127.0.0.1 --tcp-port 5025` | Run a saved Tera Term macro on the selected endpoint. |
 | `validate file.cpz` | Parse-check a command file. |
 | `quick list` / `quick send LABEL --port COM3` | Manage and send saved commands. |
 | `files list` / `files run LABEL --port COM3` | Manage and run saved command files. |

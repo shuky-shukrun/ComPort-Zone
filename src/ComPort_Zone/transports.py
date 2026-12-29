@@ -4,6 +4,7 @@ from concurrent.futures import Future
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from queue import Queue
+from threading import Lock
 from typing import Any, Protocol, runtime_checkable
 
 from .lan_core import LanClient
@@ -130,6 +131,8 @@ class TransportAdapter(Protocol):
 
     def unsubscribe_monitor(self, queue: Queue[SerialEvent]) -> None: ...
 
+    def emit_event(self, event: SerialEvent) -> None: ...
+
 
 class _ClientAdapter:
     """Shared adapter body over a SerialClient/LanClient. Subclasses set
@@ -137,6 +140,9 @@ class _ClientAdapter:
 
     def __init__(self, client) -> None:
         self.client = client
+        # A TTL macro needs the whole response stream across many writes.
+        # Serialize its lifetime against complete poll/readback transactions.
+        self.poll_lock = Lock()
 
     @property
     def is_connected(self) -> bool:
@@ -258,6 +264,9 @@ class SerialTransportAdapter(_ClientAdapter):
 
     def set_dtr(self, value: bool) -> bool:
         return self.client.set_dtr(value)
+
+    def configure_serial(self, baudrate: int, flow_control: str) -> bool:
+        return self.client.configure_serial(baudrate, flow_control)
 
     def set_rts(self, value: bool) -> bool:
         return self.client.set_rts(value)

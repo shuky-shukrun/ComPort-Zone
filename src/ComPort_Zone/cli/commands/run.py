@@ -8,12 +8,15 @@ from typing import Any, TextIO
 
 import click
 
+from ...command_file_service import is_ttl
 from ...core.batch import (
     BatchParameterOccurrence,
     BatchTemplateStep,
     find_batch_parameters,
     parse_batch_template,
 )
+from ...port_channel import SerialEvent
+from ...ttl import MacroError, check_macro, run_macro, runtime_executable
 from ..command_file_runner import (
     FAILURE_EXPECT,
     FAILURE_INTERRUPTED,
@@ -136,23 +139,12 @@ def _format_event_for_log(kind: str, fields: dict[str, Any]) -> str | None:
     return None
 
 
-def execute_run(
+def _prepare_batch(
     ctx: click.Context,
-    *,
     file_path: Path,
     param_specs: tuple[str, ...],
     non_interactive: bool,
-    log_path: Path | None,
-    stop_on_expect_fail: bool,
-    expect_timeout_ms: int,
-    endpoint_flag_values: dict[str, Any],
-) -> None:
-    """Shared executor used by ``run`` and ``files run``.
-
-    Parses ``file_path``, gathers parameters, opens the configured serial or
-    TCP endpoint, streams the run through :func:`run_command_file`, and exits
-    via ``ctx.exit`` on failure.
-    """
+) -> tuple[list[BatchTemplateStep], dict[str, str]] | None:
     output: CliOutput = ctx.obj["output"]
 
     try:
@@ -182,9 +174,41 @@ def execute_run(
     if parameter_values is None:
         ctx.exit(int(ExitCode.MISSING_PARAM))
         return
+    return template, parameter_values
+
+
+def execute_run(
+    ctx: click.Context,
+    *,
+    file_path: Path,
+    param_specs: tuple[str, ...],
+    non_interactive: bool,
+    log_path: Path | None,
+    stop_on_expect_fail: bool,
+    expect_timeout_ms: int,
+    endpoint_flag_values: dict[str, Any],
+) -> None:
+    """Shared endpoint, output and cleanup for run and files run."""
+    output: CliOutput = ctx.obj["output"]
+    ttl = is_ttl(file_path)
+    if ttl:
+        if param_specs:
+            raise click.UsageError("--param is for CPZ command files only.")
+    else:
+        prepared = _prepare_batch(ctx, file_path, param_specs, non_interactive)
+        if prepared is None:
+            return
+        template, parameter_values = prepared
 
     settings = load_app_settings(ctx.obj.get("config_path"))
     endpoint = require_cli_endpoint(ctx, settings, endpoint_flag_values)
+    if ttl:
+        try:
+            check_macro(file_path, endpoint.profile)
+            runtime_executable()
+        except (MacroError, OSError) as exc:
+            output.error(str(exc), code=ExitCode.GENERIC_ERROR)
+            ctx.exit(int(ExitCode.GENERIC_ERROR))
 
     transport = make_transport(endpoint.kind)
     try:
@@ -199,8 +223,6 @@ def execute_run(
         return
 
     log_handle: TextIO | None = None
-    if log_path is not None:
-        log_handle = open(log_path, "a", encoding="utf-8")
 
     def on_event(kind: str, fields: dict[str, Any]) -> None:
         if kind == "tx":
@@ -238,7 +260,35 @@ def execute_run(
             return False
         return True
 
+    def on_macro_event(event: SerialEvent) -> None:
+        if event.kind == "tx":
+            on_event("tx", {"display": event.message})
+        elif event.kind == "rx":
+            on_event("rx", {"data": event.message, "hex": event.raw.hex(" ")})
+        elif event.kind in ("status", "error"):
+            on_event(event.kind, {"message": event.message})
+
     try:
+        if log_path is not None:
+            log_handle = open(log_path, "a", encoding="utf-8")
+        if ttl:
+            output.status(f"Running Tera Term macro {file_path.name} against {endpoint.connection_summary}.")
+            try:
+                status = run_macro(
+                    file_path, transport, endpoint.profile,
+                    on_event=on_macro_event, non_interactive=non_interactive,
+                )
+            except KeyboardInterrupt:
+                on_event("error", {"message": "Tera Term macro interrupted."})
+                ctx.exit(int(ExitCode.INTERRUPTED))
+            except (RuntimeError, OSError, ValueError) as exc:
+                on_event("error", {"message": f"Tera Term macro failed: {exc}"})
+                ctx.exit(int(ExitCode.GENERIC_ERROR))
+            if status:
+                on_event("error", {"message": f"Tera Term macro exited with code {status}."})
+                ctx.exit(status if 0 < status < 256 else int(ExitCode.GENERIC_ERROR))
+            on_event("status", {"message": "Tera Term macro finished."})
+            return
         output.status(
             f"Running {file_path.name} against {endpoint.connection_summary} "
             f"({len(template)} step(s))."
@@ -322,7 +372,7 @@ def run_command(
     expect_timeout_ms: int,
     **endpoint_flag_values: Any,
 ) -> None:
-    """Execute a script with CAPTURE, LOOP/BREAK/PAUSE, variables, and LOG."""
+    """Execute a CPZ command file or saved Tera Term (.ttl) macro."""
     execute_run(
         ctx,
         file_path=file_path,

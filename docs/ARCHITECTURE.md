@@ -144,6 +144,22 @@ Serial events arrive from the transport event queue. The terminal widget drains 
 
 ### Command-File Run
 
+The extension check in `command_file_service.is_ttl` happens before CPZ parsing,
+parameter collection, and editor validation. Saved `.ttl` files use the Qt-free
+`ttl` package. The desktop controller selects `MacroRunner` for the run lifecycle
+and exposes the same `BatchRunSnapshot` to terminal controls and panel scheduling.
+CLI `run`, `files run`, and REPL `/run` call `run_macro` synchronously.
+
+`ttl/_dde.py` owns one DDEML instance, topic, message pump, and pinned child
+process per run. `ttl/host.py` maps DDE requests to the selected adapter and feeds
+raw bytes from a private monitor subscription back to the macro. This leaves
+terminal rendering and session logging independent. A lock on each adapter
+lets an in-flight panel transaction finish before the macro subscribes and
+prevents queued panel requests from entering the stream during execution.
+See [the runtime and compatibility notes](TERA_TERM.md) for the protocol and tests.
+
+#### CPZ command files
+
 Command-file text may come from a file path, quick file, editor buffer, terminal Run button, or run target menu. Parsing and execution use `batch.py` and the terminal session batch runner. The CLI's `cli/command_file_runner.py` shares the parser, block validation, jump maps, condition evaluation, and runtime-variable resolution. Nested loops and conditions select steps by index; `SET` and `CAPTURE` populate per-run variables, `NAME:INCREMENT` / `NAME:DECREMENT` mutate existing numeric variables, and `LOG` emits a script-message event. `PAUSE` creates an operator checkpoint without touching the transport: the desktop runner notifies the UI through `BatchPausePromptBridge`, while the interactive CLI waits for Enter and non-interactive execution returns an interrupted outcome. Both desktop execution paths gate every iteration on pause/stop state, and an unresolved IF variable aborts before entering either branch. Parameter prompts and pause dialogs remain UI-owned by the terminal widget, while `TerminalSessionController` coordinates template substitution and starts the runner. `ui/command_file_targets.py` coordinates connected terminal targets, run-target menus, editor target refresh, and editor-to-terminal dispatch. Terminal tabs expose per-run Run, Pause, Resume, Stop, and status controls. Disconnects pause an active run, and reconnect waits for the user to resume instead of continuing automatically. User syntax and examples live in `docs/COMMAND_FILES.md`.
 
 ### Control Panel Polling (formerly ControlPanel Polling)

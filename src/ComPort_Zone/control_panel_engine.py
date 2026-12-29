@@ -326,6 +326,7 @@ class SessionPollDispatcher:
 
     def __init__(self, *, transport, clock: Clock = time.monotonic) -> None:
         self._transport = transport
+        self._poll_lock = getattr(transport, "poll_lock", None) or Lock()
         self._clock = clock
         self._requests: Queue[PollRequest | ReadbackRequest | ControlRequest] = Queue(
             maxsize=REQUEST_QUEUE_LIMIT
@@ -443,17 +444,20 @@ class SessionPollDispatcher:
                 request = self._requests.get(timeout=IDLE_DRAIN_TIMEOUT_S)
             except Empty:
                 continue
-            if self._is_cancelled(request.control_panel_id):
+            # A request queued just before the GUI's batch pause tick must
+            # not get onto the wire partway through a macro.
+            if self._is_cancelled(request.control_panel_id) or not self._poll_lock.acquire(False):
                 self._answer_cancelled(request)
                 continue
-            if isinstance(request, ControlRequest):
-                request.result_queue.put(self._execute_control(request))
-                continue
-            if isinstance(request, ReadbackRequest):
-                request.result_queue.put(self._execute_readback(request))
-                continue
-            result = self._execute_transaction(request)
-            request.result_queue.put(result)
+            try:
+                if isinstance(request, ControlRequest):
+                    request.result_queue.put(self._execute_control(request))
+                elif isinstance(request, ReadbackRequest):
+                    request.result_queue.put(self._execute_readback(request))
+                else:
+                    request.result_queue.put(self._execute_transaction(request))
+            finally:
+                self._poll_lock.release()
 
     def _execute_control(self, request: ControlRequest) -> ControlResult:
         """Fire one control command (fire-and-forget). An inline readback runs

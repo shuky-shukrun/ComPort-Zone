@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QStringListModel, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, QSignalBlocker, QSize, Qt, QStringListModel, Signal
 from PySide6.QtGui import (
     QAction,
     QColor,
@@ -49,7 +50,7 @@ from .command_completion import (
     move_completion_selection,
     resolve_completion_text,
 )
-from .command_file_service import COMMAND_FILE_FILTER, COMMAND_FILE_SAVE_FILTER, CommandFileService
+from .command_file_service import COMMAND_FILE_FILTER, COMMAND_FILE_SAVE_FILTER, CommandFileService, is_ttl
 from .command_editor_core import (
     COMMENT_SNIPPETS,
     COMPLETION_TOKEN_CHARS,
@@ -736,7 +737,11 @@ class CommandFileEditorDialog(QDialog):
         self.completer = QCompleter(self.completion_model, self)
         self.editor.setCompleter(self.completer)
         self.editor.set_completion_refresh_callback(self._refresh_completion_model)
-        self.highlighter = CommandFileHighlighter(self.editor.document(), self.sources)
+        # Construct detached for TTL so even the first Qt rehighlight cannot
+        # invoke the CPZ parser on a macro.
+        self.highlighter = CommandFileHighlighter(
+            self if is_ttl(path) else self.editor.document(), self.sources
+        )
         if theme_palette is not None:
             self.apply_theme_palette(theme_palette)
         self.editor.textChanged.connect(self._text_changed)
@@ -1435,6 +1440,8 @@ class CommandFileEditorDialog(QDialog):
         return f"{self.display_name()}{suffix}"
 
     def status_summary(self) -> str:
+        if is_ttl(self.path):
+            return f"Tera Term | {self.display_name()} | {self._ttl_status()}"
         issues = self.sources.validation_issues(self.text(), warn_unknown=self.warn_unknown.isChecked())
         errors = len([issue for issue in issues if issue.severity == "error"])
         warnings = len(issues) - errors
@@ -1447,7 +1454,16 @@ class CommandFileEditorDialog(QDialog):
             issue_text = "No syntax issues"
         return f"Command file | {self.display_name()} | {saved_state} | {issue_text}"
 
+    def _ttl_status(self) -> str:
+        if self._dirty:
+            return "Save the Tera Term macro before running."
+        return "Saved macro. Tera Term checks syntax at runtime."
+
     def validation_errors(self) -> list[CommandValidationIssue]:
+        if is_ttl(self.path):
+            if self._dirty:
+                return [CommandValidationIssue(1, self._ttl_status(), severity="error")]
+            return []
         return [
             issue
             for issue in self.sources.validation_issues(self.text(), warn_unknown=False)
@@ -1455,9 +1471,12 @@ class CommandFileEditorDialog(QDialog):
         ]
 
     def apply_editor_font(self, font: QFont, line_spacing: int = 100) -> None:
-        self.editor.setFont(font)
-        self.editor.document().setDefaultFont(font)
-        self.editor.set_line_spacing(line_spacing)
+        # Formatting can emit textChanged. Opening a saved macro must leave
+        # it runnable even when the workspace applies custom line spacing.
+        with QSignalBlocker(self.editor) if is_ttl(self.path) else nullcontext():
+            self.editor.setFont(font)
+            self.editor.document().setDefaultFont(font)
+            self.editor.set_line_spacing(line_spacing)
         self.editor.update_line_number_area_width(0)
 
     def apply_theme_palette(self, theme: ThemePalette) -> None:
@@ -1482,6 +1501,10 @@ class CommandFileEditorDialog(QDialog):
         self.update_validation_status()
 
     def _refresh_completion_model(self, prefix: str = "") -> None:
+        if is_ttl(self.path):
+            self.completion_model.setStringList([])
+            self.editor.set_completion_descriptions({})
+            return
         self.completion_model.setStringList(self.sources.suggestions(self.text(), prefix=prefix, exclude=prefix))
         set_descriptions = getattr(self.editor, "set_completion_descriptions", None)
         if callable(set_descriptions):
@@ -1743,6 +1766,10 @@ class CommandFileEditorDialog(QDialog):
         self.stateChanged.emit()
 
     def update_validation_status(self) -> None:
+        if is_ttl(self.path):
+            self.status_label.setText(self._ttl_status())
+            self.stateChanged.emit()
+            return
         issues = self.sources.validation_issues(self.text(), warn_unknown=self.warn_unknown.isChecked())
         errors = [issue for issue in issues if issue.severity == "error"]
         warnings = [issue for issue in issues if issue.severity != "error"]
@@ -1791,7 +1818,7 @@ class CommandFileEditorDialog(QDialog):
     def new_file(self) -> None:
         if not self.confirm_save_or_discard_if_dirty():
             return
-        self.path = None
+        self._set_path(None)
         self.editor.setPlainText("")
         self._dirty = False
         self.update_window_state()
@@ -1810,10 +1837,19 @@ class CommandFileEditorDialog(QDialog):
         if path:
             self.load_path(Path(path))
 
+    def _set_path(self, path: Path | None) -> None:
+        self.path = path
+        ttl = is_ttl(path)
+        self.warn_unknown.setEnabled(not ttl)
+        document = None if ttl else self.editor.document()
+        if self.highlighter.document() is not document:
+            self.highlighter.setDocument(document)
+        self._refresh_completion_model()
+
     def load_path(self, path: Path, *, notify_errors: bool = True) -> bool:
         try:
             text = self.file_service.load_text(path)
-        except OSError as exc:
+        except (OSError, UnicodeError) as exc:
             # A modal here would be invisible (and would hang the app) when the
             # tab is being built before the main window is on screen — workspace
             # restore for a file that was deleted since the last run. Callers that
@@ -1823,7 +1859,7 @@ class CommandFileEditorDialog(QDialog):
             if notify_errors:
                 QMessageBox.warning(self, "Open Command File", str(exc))
                 return False
-            self.path = path
+            self._set_path(path)
             self.editor.setPlainText("")
             self._dirty = False
             self.update_window_state()
@@ -1831,7 +1867,7 @@ class CommandFileEditorDialog(QDialog):
             self.status_label.setText(f"Could not open {path.name}: {exc}")
             return False
         self.load_error = None
-        self.path = path
+        self._set_path(path)
         self.editor.setPlainText(text)
         self._dirty = False
         self.update_window_state()
@@ -1861,19 +1897,17 @@ class CommandFileEditorDialog(QDialog):
         )
         if not path:
             return False
-        self.path = Path(path)
+        self._set_path(Path(path))
         return self.save()
 
     def run_buffer(self) -> None:
-        issues = self.sources.validation_issues(self.text(), warn_unknown=False)
-        errors = [issue for issue in issues if issue.severity == "error"]
-        if errors:
+        if self.validation_errors():
             self.update_validation_status()
             QApplication.beep()
             return
         if self.run_callback:
             self.run_callback(self.text(), self.path)
-            self.status_label.setText("Running editor buffer.")
+            self.status_label.setText("Running saved macro." if is_ttl(self.path) else "Running editor buffer.")
 
     def reject(self) -> None:
         if self.confirm_discard_if_dirty():

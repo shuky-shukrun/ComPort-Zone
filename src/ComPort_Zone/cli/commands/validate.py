@@ -14,6 +14,7 @@ from pathlib import Path
 
 import click
 
+from ...command_file_service import is_ttl
 from ...core.batch import (
     BatchParseError,
     find_batch_parameters,
@@ -112,6 +113,12 @@ def _collect_issues(text: str) -> list[_Issue]:
 def validate_command(ctx: click.Context, file_path: Path) -> None:
     """Parse a command file and report unknown commands or syntax errors."""
     output: CliOutput = ctx.obj["output"]
+    if is_ttl(file_path):
+        output.error(
+            "Static validation is unavailable for TTL. Tera Term checks syntax during execution.",
+            code=ExitCode.USAGE_ERROR,
+        )
+        ctx.exit(int(ExitCode.USAGE_ERROR))
     try:
         text = file_path.read_text(encoding="utf-8")
     except OSError as exc:

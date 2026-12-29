@@ -159,6 +159,22 @@ class SerialRawTransport:
 
     # -- serial-only control lines (the channel/client expose these) --------
 
+    def configure_serial(self, baudrate: int, flow_control: str) -> bool:
+        """Reconfigure the live handle without dropping the reader or reopening."""
+        with self._lock:
+            port = self._port
+            if port is None or not port.is_open:
+                return False
+            settings = port.get_settings()
+            try:
+                port.apply_settings({"baudrate": baudrate, **FLOW_CONTROL_FLAGS[flow_control]})
+            except (SerialException, ValueError, OSError):
+                port.apply_settings(settings)
+                return False
+            self._profile.baudrate = baudrate
+            self._profile.flow_control = flow_control
+            return True
+
     def set_signal(self, name: str, value: bool) -> bool:
         """Drive DTR/RTS on the live port. Returns True when applied."""
         with self._lock:

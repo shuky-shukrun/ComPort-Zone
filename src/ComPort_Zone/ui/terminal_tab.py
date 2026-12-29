@@ -30,6 +30,8 @@ from PySide6.QtWidgets import (
 )
 
 from ..batch import BatchParseError, parse_hex_payload
+from ..command_file_service import COMMAND_FILE_FILTER, is_ttl
+from ..ttl import MacroError
 from ..icons import connection_state_icon, set_button_icon
 from ..models import (
     LanProfile,
@@ -1429,20 +1431,20 @@ class TerminalSessionWidget(QWidget):
 
     def run_script(self) -> None:
         start_dir = self.host.settings.last_script_path or str(Path.cwd())
-        path, _ = QFileDialog.getOpenFileName(self, "Run Command File", start_dir, "Command Files (*.cpz *.txt *.cmd *.scr);;ComPort Zone Files (*.cpz);;All Files (*)")
+        path, _ = QFileDialog.getOpenFileName(self, "Run Command File", start_dir, COMMAND_FILE_FILTER)
         if not path:
             return
         self.run_script_path(Path(path))
 
     def run_script_path(self, path: Path) -> bool:
         try:
-            script_text = path.read_text(encoding="utf-8")
+            script_text = None if is_ttl(path) else path.read_text(encoding="utf-8")
         except OSError as exc:
             QMessageBox.critical(self, "Run Command File", str(exc))
             return False
         return self.run_script_text(script_text, source_label=str(path), source_path=path)
 
-    def run_script_text(self, script_text: str, *, source_label: str = "Editor buffer", source_path: Path | None = None) -> bool:
+    def run_script_text(self, script_text: str | None, *, source_label: str = "Editor buffer", source_path: Path | None = None) -> bool:
         try:
             result = self.controller.run_script_text(
                 script_text,
@@ -1452,7 +1454,7 @@ class TerminalSessionWidget(QWidget):
                 parameter_prompt=self.parameter_prompt_bridge.prompt,
                 set_last_script_path=lambda path: setattr(self.host.settings, "last_script_path", str(path)),
             )
-        except BatchParseError as exc:
+        except (BatchParseError, MacroError, OSError, UnicodeError) as exc:
             QMessageBox.critical(self, "Run Command File", str(exc))
             return False
         if result.empty:
@@ -2156,6 +2158,6 @@ class TerminalSessionWidget(QWidget):
     def shutdown(self) -> None:
         self.event_timer.stop()
         self.batch_runner.stop(emit_message=False)
-        self.transport.disconnect()
         self.controller.close()
+        self.transport.disconnect()
         self.logger.close()

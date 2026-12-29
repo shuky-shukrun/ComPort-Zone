@@ -1,0 +1,132 @@
+# Running saved Tera Term macros
+
+Open a trusted `.ttl` file and select the connected terminal that should receive
+its commands. ComPort Zone passes the original file path to the official
+Tera Term macro engine. The selected ComPort Zone session owns the connection
+and shows TX and RX. No Tera Term terminal or second COM handle is needed.
+
+**Run only trusted macros.** The native engine can operate on local files,
+execute programs and show dialogs with your Windows user's permissions.
+Stopping a run does not undo earlier commands or stop programs the macro launched.
+
+## Install once on Windows x64
+
+From the repository root, run the following in PowerShell.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_ttl_runtime.ps1
+```
+
+For an offline machine, copy the [installation script](../scripts/install_ttl_runtime.ps1)
+and the **teraterm-5.7.2-x64.zip** asset from the
+[official 5.7.2 release](https://github.com/TeraTermProject/teraterm/releases/tag/v5.7.2).
+From the directory containing both files, run the following.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install_ttl_runtime.ps1 -Archive .\teraterm-5.7.2-x64.zip
+```
+
+The script checks the archive SHA-256
+`606b55a30bff0bb9fc8092ade1dbbeadbfc309e338e5b7839d7a10070b88a3d6`.
+It copies the unmodified `ttpmacro.exe`, `ttpcmn.dll`, `portable.ini`,
+`license.txt` and `teraterm.chm` into
+`%LOCALAPPDATA%\ComPortZone\runtimes\teraterm-5.7.2-x64`. The desktop and CLI
+check both binaries against pinned hashes at launch. Execution uses local
+files only and requires a Windows desktop session capable of DDE.
+
+For a custom install, pass `-Destination` and set `CPZ_TTL_RUNTIME` to that
+directory in the environment of both CPZ entry points. Keep it separate from a
+full Tera Term installation. CPZ rejects a directory containing `ttermpro.exe`.
+No file associations, registry changes or new Python packages are required.
+
+### Third-party notices
+
+Tera Term is copyright 1994–1998 T. Teranishi and 2004–2026 TeraTerm Project,
+licensed under the three-clause BSD license. Keep the distribution's
+`license.txt` and the **License and Copyright** section of the English help
+(`teraterm.chm`) with any offline installation. The latter covers libraries
+including Oniguruma, SFMT and LibreSSL. The
+[upstream notices](https://teratermproject.github.io/manual/5/en/about/copyright.html)
+are also available online. The CPZ repository contains no runtime binaries.
+
+## Try the included loopback example
+
+Start the [local server](../resources/tcp_echo_server.py) in one console.
+
+```powershell
+python resources/tcp_echo_server.py
+```
+
+In a second console, run the [saved macro](../resources/echo.ttl).
+
+```powershell
+comport-zone run resources/echo.ttl --host 127.0.0.1 --tcp-port 5025 --non-interactive
+```
+
+Expect three `PONG` replies, a line beginning with `TIME`, and exit code 0.
+In the GUI, connect a TCP terminal to `127.0.0.1:5025`, then open the same
+file in the editor and choose that terminal as the target. The terminal's
+Run dialog, Quick Files, the editor's **Run in Terminal** menu,
+`comport-zone files run LABEL` and the REPL's `/run path.ttl` also use the
+native engine. The CLI's `--log` records rendered events. Use `--json` for
+line-delimited events including raw RX in the `hex` field.
+
+The extension is case-insensitive. Save editor changes first. CPZ disables its
+own highlighting, completion and syntax checks for TTL. `validate file.ttl`
+reports that static validation is unavailable and exits 2 without executing
+the file. `--param` is a CPZ-only option. TTL controls its own timeouts
+and failure handling. Other file formats retain the CPZ scripting language.
+
+## Compatibility
+
+| Area | Behavior |
+| --- | --- |
+| Native language | TTPMACRO handles variables, includes, loops, conditions, file and string operations, `timeout`, `mtimeout`, `result`, `inputstr` and regex captures. |
+| TX | `send`, `sendtext`, `sendln` and `sendbinary` use the macro's bytes. `sendln` supplies CR, independent of the command bar's line ending. Explicit CR/LF bytes are preserved. CPZ writes immediately, including unterminated requests. |
+| RX | `wait`, `waitln`, `waitregex`, `recvln` and `flushrecv` use the native receive buffer. `flushrecv` clears the macro buffer only. `setsync 1` gates each advise by encoded free space. Async mode has the engine's 16 KiB ring limit. A bridge backlog above 4 MiB fails the run. |
+| Connection | `testlink` reports 2 when connected and 1 when linked but disconnected. A connected `connect` returns 2. After `disconnect`, `connect` reuses the same CPZ profile, ignoring host, port and switches in the TTL string. A failed attempt sets `result` to 1. `gethostname` returns the selected host or COM name. |
+| Transports | Serial, raw TCP and UDP use the session's existing adapter. The macro sees a byte stream, including for UDP. USBTMC requires solicited reads and is rejected. CPZ supplies no Telnet or SSH negotiation. Unexpected link loss fails the macro, even if CPZ later reconnects. |
+| Serial controls | `setbaud` / `setspeed`, `setflowctrl`, `setdtr`, `setrts` and `sendbreak` target the open port. DTR and RTS require flow control to be off. Changes affect the live connection and do not edit saved settings. |
+| Logging | `logopen 'capture.bin' 1 0` creates a raw RX log. Use 1 as the second flag to append. `logpause`, `logstart`, `logwrite`, `loginfo`, `logclose` and `changedir` are supported. Paths start in the macro directory. The log closes on exit and is separate from CPZ session logging. Text logging, screen capture and log rotation are unsupported. |
+| Run controls | Pause and Resume use the pinned engine's own control and verify the button state changed. Wait processing and timers can continue while paused. Stop or CLI Ctrl+C ends the owned macro process. A normal desktop or REPL run leaves the session open unless the script disconnects it. Standalone CLI runs release the endpoint on exit. |
+| Errors | The bridge reports native error dialogs, failed writes, lost connections and unknown terminal operations. `--non-interactive` rejects native modal prompts. Use `setexitcode` to signal a failed application-level check. A wait timeout by itself does not fail a run. CLI exit codes 1–255 pass through, other nonzero statuses are reported and mapped to 1. Ctrl+C returns 130. |
+
+The engine reads the file using its own encoding rules. For non-ASCII text,
+use UTF-8 with a BOM. CPZ saves edited TTL files in that form. Unmarked files
+may be interpreted using a legacy encoding by TTPMACRO. Running the saved
+file leaves it unchanged. The pinned runtime uses a `MAX_PATH` filename buffer.
+
+Terminal window operations such as `clearscreen`, `settitle` and `showtt`,
+protocol file transfers, broadcast, keyboard emulation, and serial delay
+settings fail explicitly. Keep the DDE link for the entire run. Workflows
+that use `unlink`, launch a different terminal or depend on that terminal's
+screen, settings or plugins are outside the bridge. CPZ cannot mediate native
+language operations that run entirely inside TTPMACRO.
+
+## Protocol and verification
+
+The adapter follows the pinned [client](https://github.com/TeraTermProject/teraterm/blob/v5.7.2/teraterm/ttpmacro/ttmdde.c),
+[server](https://github.com/TeraTermProject/teraterm/blob/v5.7.2/teraterm/teraterm/ttdde.c),
+[command identifiers](https://github.com/TeraTermProject/teraterm/blob/v5.7.2/teraterm/common/ttddecmnd.h)
+and [binary encoding](https://github.com/TeraTermProject/teraterm/blob/v5.7.2/teraterm/common/ddelib.cpp).
+Each child gets a private `/D=` topic under service `TERATERM`. The server
+checks the DDE peer and control-window process IDs, handles `XTYP_EXECUTE`,
+serves `PARAM` and posts `DATA` advises in `CF_OEMTEXT`. It sends connection
+state via `WM_USER + 23`. Send frames contain a four-byte big-endian length
+and one trailing NUL. Both directions escape bytes 00 and 01 as 01 01 and
+01 02. A TX confirmation taking more than 850 ms fails the macro to stay
+within the engine's one-second DDE deadline.
+
+```powershell
+.\run_tests.bat tests.test_ttl tests.test_ttl_windows
+```
+
+The Windows tests run automatically when the pinned runtime is installed.
+They use in-memory transports and loopback TCP. They cover the GUI, CLI,
+Quick Files, REPL, native errors, connection state, stop, pause, independent
+sessions, polling exclusion, binary traffic and synchronized buffering.
+For the reference check, the same saved request/response macro produced
+identical CR-terminated binary and UTF-8 bytes in CPZ and Tera Term 5.7.2
+with Telnet disabled. In a separate run the standalone terminal held
+unterminated writes until the test timed out. Do not rely on matching
+packet boundaries or send timing.

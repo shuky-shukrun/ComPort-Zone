@@ -7,6 +7,7 @@ from typing import Protocol
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QMenu, QStyle
 
+from ..command_file_service import is_ttl
 from ..command_run_targets import CommandRunRequest, CommandRunTarget, CommandRunTargetService
 from ..icons import standard_icon
 
@@ -108,7 +109,7 @@ class CommandFileRunCoordinator:
             self._add_disabled_action(menu, "Open a command-file tab first")
             return
         if editor.validation_errors():
-            self._add_disabled_action(menu, "Fix syntax errors before running")
+            self._add_disabled_action(menu, "Save the macro before running" if is_ttl(editor.path) else "Fix syntax errors before running")
             return
         sessions = self.connected_sessions()
         if not sessions:
@@ -161,7 +162,7 @@ class CommandFileRunCoordinator:
             return
         if editor.validation_errors():
             editor.update_validation_status()
-            self._set_status("Fix command-file syntax errors before running.")
+            self._set_status("Save the macro before running." if is_ttl(editor.path) else "Fix command-file syntax errors before running.")
             return
         label = str(editor.path) if editor.path else editor.display_name()
         started = session.run_script_text(

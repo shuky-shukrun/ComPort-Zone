@@ -304,6 +304,18 @@ comport-zone listen --port COM3 --hex
 
 ### `run`
 
+Saved `.ttl` scripts use the [Tera Term macro runtime](TERA_TERM.md) on Windows
+x64. The same dispatch applies to `files run` and REPL `/run`. Use a serial,
+raw TCP or UDP session. The native engine handles waits and timeouts.
+CPZ parameter substitution is unavailable for TTL. For a local test, start
+`python resources/tcp_echo_server.py` and run the following in another console.
+
+```powershell
+comport-zone run resources/echo.ttl --host 127.0.0.1 --tcp-port 5025 --non-interactive
+```
+
+#### CPZ scripts
+
 Execute a command file against an endpoint:
 
 ```powershell
@@ -357,6 +369,9 @@ an `IF` is a fatal script error even in continue mode and does not execute eithe
 branch. The same scripts can run through the REPL's `/run` command.
 
 ### `validate`
+
+Static validation is unavailable for `.ttl` files. The command reports this
+with exit code 2 and leaves the macro unexecuted.
 
 Validate a command file without connecting:
 
@@ -446,6 +461,11 @@ comport-zone update check
 ```
 
 ## Exit Codes
+
+For a native macro, `setexitcode` values from 1 through 255 pass through to
+the caller and can overlap the codes below. The CLI reports other nonzero
+native statuses and returns 1. Use `setexitcode` in the script to turn an
+unexpected `result` into an exit status.
 
 | Code | Meaning |
 | --- | --- |

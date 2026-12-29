@@ -4,6 +4,9 @@ Use a `.cpz` plain-text file to repeat device checks, capture replies, and choos
 the next commands from the values you receive. The same scripts run in the
 desktop app, `comport-zone run`, and the CLI REPL's `/run` command.
 
+For existing `.ttl` files, see [Tera Term macro setup and compatibility](TERA_TERM.md).
+The CPZ syntax and parameter rules below apply to the other command-file formats.
+
 Many thanks to **[George Hanna (@georgehanna1993)](https://github.com/georgehanna1993)**
 for his generous code donation of the scripting features introduced in v0.8.0.
 

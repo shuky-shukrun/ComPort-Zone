@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from ...command_file_service import COMMAND_FILE_FILTER
 from ...icons import set_button_icon
 from ...models import LINE_ENDINGS, QuickCommand, QuickFile, utc_now_iso
 from ...quick_actions import SEND_MODES, QuickCommandImportOptions
@@ -120,7 +121,7 @@ class QuickFileDialog(QDialog):
             self,
             "Choose Command File",
             start_dir,
-            "Command Files (*.cpz *.txt *.cmd *.scr);;ComPort Zone Files (*.cpz);;All Files (*)",
+            COMMAND_FILE_FILTER,
         )
         if path:
             self.path_input.setText(path)
