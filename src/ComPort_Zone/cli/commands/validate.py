@@ -115,7 +115,7 @@ def validate_command(ctx: click.Context, file_path: Path) -> None:
     output: CliOutput = ctx.obj["output"]
     if is_ttl(file_path):
         output.error(
-            "Static validation is unavailable for TTL. Tera Term checks syntax during execution.",
+            "CLI validation is unavailable for TTL. Open the macro in the editor for live checks.",
             code=ExitCode.USAGE_ERROR,
         )
         ctx.exit(int(ExitCode.USAGE_ERROR))

@@ -370,8 +370,9 @@ branch. The same scripts can run through the REPL's `/run` command.
 
 ### `validate`
 
-Static validation is unavailable for `.ttl` files. The command reports this
-with exit code 2 and leaves the macro unexecuted.
+For `.ttl` files, this command exits with code 2 and leaves the macro
+unexecuted. Open the file in the [macro editor](TERA_TERM.md#editing-macros)
+for live syntax and compatibility checks.
 
 Validate a command file without connecting:
 

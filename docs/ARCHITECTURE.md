@@ -145,8 +145,15 @@ Serial events arrive from the transport event queue. The terminal widget drains 
 ### Command-File Run
 
 The extension check in `command_file_service.is_ttl` happens before CPZ parsing,
-parameter collection, and editor validation. Saved `.ttl` files use the Qt-free
-`ttl` package. The desktop controller selects `MacroRunner` for the run lifecycle
+parameter collection, and editor validation. The editor attaches one highlighter
+at a time, including on Open and Save As. For TTL, `ttl/syntax.py` supplies the
+keyword catalog and tokenizer shared by `ttl_highlighting.py` and the Qt-free
+checker in `ttl/validation.py`. The highlighter tracks block comments across
+lines. The editor overlays whole-buffer diagnostics alongside search matches.
+Static findings are advisory. Unsaved macros still require saving before Run.
+
+Saved `.ttl` files use the Qt-free `ttl` package. The desktop controller selects
+`MacroRunner` for the run lifecycle
 and exposes the same `BatchRunSnapshot` to terminal controls and panel scheduling.
 CLI `run`, `files run`, and REPL `/run` call `run_macro` synchronously.
 

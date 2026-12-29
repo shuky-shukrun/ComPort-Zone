@@ -1,0 +1,176 @@
+"""TTL highlighting, inline diagnostics and language switching in the real editor."""
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from PySide6.QtCore import QEvent
+from PySide6.QtGui import QFont, QHelpEvent, QTextCharFormat, QTextCursor
+from PySide6.QtWidgets import QApplication, QFileDialog, QToolTip
+
+from ComPort_Zone.command_editor import CommandFileEditorDialog
+from ComPort_Zone.command_editor_core import CommandEditorSources
+from ComPort_Zone.command_file_service import CommandFileService
+from ComPort_Zone.themes import COMPORT_DARK, COMPORT_LIGHT
+
+
+class TtlEditorTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qt = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.macro = self.root / "example.TtL"
+        self.run = Mock()
+
+    def open_editor(self, text, *, cpz=False):
+        path = self.root / "original.cpz" if cpz else self.macro
+        CommandFileService().save_text(path, text)
+        dialog = CommandFileEditorDialog(
+            sources=CommandEditorSources(), path=path, theme_palette=COMPORT_DARK, run_callback=self.run,
+        )
+        self.addCleanup(dialog.deleteLater)
+        self.qt.processEvents()
+        self.dialog = dialog
+        self.editor = dialog.editor
+        self.document = self.editor.document()
+        return dialog
+
+    def formats(self, line):
+        block = self.document.findBlockByNumber(line - 1)
+        return [(item.start, item.length, QTextCharFormat(item.format)) for item in block.layout().formats()]
+
+    def colors(self, line):
+        return [fmt.foreground().color().name() for _, _, fmt in self.formats(line)]
+
+    def test_formats_multiline_comments_and_change_of_theme(self):
+        dialog = self.open_editor("""if result <> $FF then
+sendln "if ; #13" #13 ; comment
+/* wait
+endif */ strcompare inputstr 'a'
+endif
+:retry
+goto Retry""")
+        self.assertIs(dialog.ttl_highlighter.document(), self.document)
+        self.assertEqual(dialog.ttl_diagnostics, [])
+        control, system, number, then = self.colors(1)
+        communication, string, char_code, comment = self.colors(2)
+        self.assertEqual(self.colors(3), [comment])
+        more_comment, builtin, other_system, other_string = self.colors(4)
+        label, = self.colors(6)
+        self.assertEqual(self.colors(7), [control, label])
+        self.assertEqual(len({control, system, number, communication, string, comment, builtin, label}), 8)
+        self.assertEqual((then, char_code, more_comment, other_system, other_string),
+                         (control, number, comment, system, string))
+        dialog.apply_theme_palette(COMPORT_LIGHT)
+        dialog.apply_editor_font(QFont("Consolas", 12), line_spacing=140)
+        self.qt.processEvents()
+        self.assertNotEqual(self.colors(1)[0], control)
+        self.assertFalse(dialog.is_dirty())
+        self.assertFalse(dialog.validation_errors())
+
+    def test_squiggles_status_tooltip_and_search_coexist(self):
+        dialog = self.open_editor("sndln 'x'\nsettitle 'window'\nif 1 then")
+        self.assertIn("1 error, 1 warning, 1 compatibility warning", dialog.status_label.text())
+        self.assertIn("1 compatibility warning", dialog.status_summary())
+        self.assertIn("Line 3", dialog.status_label.toolTip())
+        self.assertFalse(dialog.is_dirty())
+        dialog.run_buffer()
+        self.run.assert_called_once_with(dialog.text(), self.macro)
+        dialog.show()
+        self.addCleanup(dialog.hide)
+        self.qt.processEvents()
+        selections = self.editor.diagnostic_selections
+        self.assertEqual([s.cursor.selectedText() for s in selections], ["sndln", "settitle", "if"])
+        self.assertEqual(len({s.format.underlineColor().name() for s in selections}), 3)
+        self.assertTrue(all(s.format.underlineStyle() == QTextCharFormat.UnderlineStyle.WaveUnderline
+                            for s in selections))
+        point = self.editor.cursorRect(QTextCursor(self.document)).center()
+        viewport = self.editor.viewport()
+        event = QHelpEvent(QEvent.Type.ToolTip, point, viewport.mapToGlobal(point))
+        with patch.object(QToolTip, "showText") as show:
+            self.qt.sendEvent(viewport, event)
+            self.assertIn("Unknown TTL command", show.call_args.args[1])
+        self.editor.set_search_highlights([(0, 5)])
+        self.assertEqual(len(self.editor.extraSelections()), 5)
+        dialog.warn_unknown.setChecked(False)
+        self.assertFalse(dialog.is_dirty())
+        self.assertEqual([d.severity for d in dialog.ttl_diagnostics], ["compatibility", "error"])
+        self.assertEqual(len(self.editor.extraSelections()), 4)
+        dialog.apply_theme_palette(COMPORT_LIGHT)
+        self.assertEqual(self.editor.diagnostic_selections[-1].format.underlineColor().name(), COMPORT_LIGHT.error)
+        self.assertFalse(dialog.is_dirty())
+
+    def test_edits_clear_diagnostics_across_lines_and_save_preserves_status(self):
+        dialog = self.open_editor("if result then\ngoto retry")
+        self.assertEqual(len(dialog.ttl_diagnostics), 2)
+        self.editor.moveCursor(QTextCursor.MoveOperation.End)
+        self.editor.insertPlainText("\nendif\n:retry")
+        self.assertEqual(dialog.ttl_diagnostics, [])
+        self.assertEqual(self.editor.diagnostic_selections, [])
+        self.assertTrue(dialog.validation_errors())
+        dialog.run_buffer()
+        self.run.assert_not_called()
+        self.editor.undo()
+        self.assertEqual(len(dialog.ttl_diagnostics), 2)
+        self.assertTrue(dialog.save())
+        self.assertIn("1 error, 1 warning", dialog.status_label.text())
+        self.assertFalse(dialog.validation_errors())
+        dialog.restore_text("/*\nif broken\n*/\nend", dirty=False)
+        self.assertFalse(dialog.is_dirty())
+        self.assertEqual(dialog.ttl_diagnostics, [])
+        self.assertEqual(self.colors(2), self.colors(1))
+
+    def test_utf16_offsets_after_astral_chars(self):
+        self.open_editor("sendln '🔌' #13\n/* 🔌 */ wait 'bad")
+        self.assertEqual(self.formats(1)[-1][:2], (12, 3))
+        self.assertEqual(self.editor.diagnostic_selections[0].cursor.selectedText(), "'bad")
+
+    def test_switching_restores_cpz_formats_validation_and_toggle(self):
+        text = "LOOP 2\nSEND {{name}}\nHEX 5\nENDLOOP\nUNKNOWN:CMD 1"
+        dialog = self.open_editor(text, cpz=True)
+        original = dialog.path
+        dialog.warn_unknown.setChecked(False)
+        before = [self.formats(line) for line in range(1, 6)]
+        errors = dialog.validation_errors()
+        self.assertTrue(errors)
+        status = dialog.status_label.text()
+        macro = "sendln '{{name}}' #13\nbadcmd\nendif"
+        CommandFileService().save_text(self.macro, macro)
+        with patch.object(CommandEditorSources, "validation_issues", return_value=[]) as cpz:
+            self.assertTrue(dialog.load_path(self.macro))
+            self.qt.processEvents()
+            self.assertTrue(dialog.warn_unknown.isChecked())
+            self.assertEqual(dialog.completion_model.stringList(), [])
+            self.assertEqual([d.severity for d in dialog.ttl_diagnostics], ["warning", "error"])
+            self.assertIsNone(dialog.highlighter.document())
+            dialog.warn_unknown.setChecked(False)
+            dialog.warn_unknown.setChecked(True)
+            cpz.assert_not_called()
+        with patch("ComPort_Zone.command_editor.validate_ttl", side_effect=AssertionError):
+            self.assertTrue(dialog.load_path(original))
+            self.qt.processEvents()
+            self.assertIsNone(dialog.ttl_highlighter.document())
+            self.assertIs(dialog.highlighter.document(), self.document)
+            self.assertEqual(self.editor.diagnostic_selections, [])
+            self.assertEqual(dialog.status_label.toolTip(), "")
+            self.assertFalse(dialog.warn_unknown.isChecked())
+            self.assertEqual(dialog.validation_errors(), errors)
+            self.assertEqual(dialog.status_label.text(), status)
+            self.assertEqual([self.formats(line) for line in range(1, 6)], before)
+
+    def test_save_as_changes_language_without_editing(self):
+        dialog = self.open_editor("HEX 5", cpz=True)
+        self.assertTrue(dialog.validation_errors())
+        for path in [self.macro, self.root / "back.cpz"]:
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                self.assertTrue(dialog.save_as())
+            self.qt.processEvents()
+            self.assertFalse(dialog.is_dirty())
+            self.assertEqual(dialog.text(), "HEX 5")
+            self.assertEqual(bool(dialog.validation_errors()), path != self.macro)
+            self.assertEqual(bool(self.editor.diagnostic_selections), path == self.macro)

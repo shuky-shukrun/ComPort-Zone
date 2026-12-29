@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QStyle,
     QTextEdit,
     QToolButton,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -78,6 +79,8 @@ from .quick_actions_panel import (
 )
 from .quick_actions_sidebar import QuickActionsSidebar, QuickActionsSidebarActions
 from .themes import VS_CODE_DARK, ThemePalette
+from .ttl.validation import Diagnostic, validate_ttl
+from .ttl_highlighting import TtlHighlighter, diagnostic_summary
 from .ui.search_overlay import SearchOverlay
 from .ui.tokens import DRAWER_MAX_W, DRAWER_MIN_W, FONT_BTN_H, FONT_BTN_W, SPLITTER_HANDLE
 from .widgets import (
@@ -159,6 +162,7 @@ class CommandTextEdit(QTextEdit):
         self.find_callback: Callable[[], None] | None = None
         self.replace_callback: Callable[[], None] | None = None
         self.search_extra_selections: list[QTextEdit.ExtraSelection] = []
+        self.diagnostic_selections: list[QTextEdit.ExtraSelection] = []
         # Seed the gutter/search colors from the default palette so even the
         # pre-theme first frame is on-theme; apply_theme_palette overrides on load.
         self.line_number_background = QColor(VS_CODE_DARK.surface_alt)
@@ -355,7 +359,26 @@ class CommandTextEdit(QTextEdit):
         return selection
 
     def _apply_extra_selections(self) -> None:
-        self.setExtraSelections([self._current_line_selection(), *self.search_extra_selections])
+        self.setExtraSelections([
+            self._current_line_selection(), *self.search_extra_selections, *self.diagnostic_selections,
+        ])
+
+    def set_diagnostic_selections(self, selections: list[QTextEdit.ExtraSelection]) -> None:
+        self.diagnostic_selections = selections
+        self._apply_extra_selections()
+
+    def viewportEvent(self, event) -> bool:
+        if event.type() == QEvent.Type.ToolTip and self.diagnostic_selections:
+            position = self.cursorForPosition(event.pos()).position()
+            messages = [
+                selection.format.toolTip()
+                for selection in self.diagnostic_selections
+                if selection.cursor.selectionStart() <= position < selection.cursor.selectionEnd()
+            ]
+            if messages:
+                QToolTip.showText(event.globalPos(), "\n".join(messages), self.viewport())
+                return True
+        return super().viewportEvent(event)
 
     def set_search_highlights(self, ranges: list[tuple[int, int]], current_index: int = -1) -> None:
         selections: list[QTextEdit.ExtraSelection] = []
@@ -742,6 +765,10 @@ class CommandFileEditorDialog(QDialog):
         self.highlighter = CommandFileHighlighter(
             self if is_ttl(path) else self.editor.document(), self.sources
         )
+        self.ttl_highlighter = TtlHighlighter(self.editor.document() if is_ttl(path) else self)
+        self.ttl_diagnostics: list[Diagnostic] = []
+        self._ttl_warn_unknown = True
+        self._ttl_summary = diagnostic_summary([])
         if theme_palette is not None:
             self.apply_theme_palette(theme_palette)
         self.editor.textChanged.connect(self._text_changed)
@@ -1455,14 +1482,22 @@ class CommandFileEditorDialog(QDialog):
         return f"Command file | {self.display_name()} | {saved_state} | {issue_text}"
 
     def _ttl_status(self) -> str:
-        if self._dirty:
-            return "Save the Tera Term macro before running."
-        return "Saved macro. Tera Term checks syntax at runtime."
+        state = "Save before running" if self._dirty else "Saved"
+        return f"{self._ttl_summary} · {state}"
+
+    def _check_ttl(self) -> None:
+        self.ttl_diagnostics = validate_ttl(self.text(), warn_unknown=self._ttl_warn_unknown)
+        self._ttl_summary = diagnostic_summary(self.ttl_diagnostics)
+        self.editor.set_diagnostic_selections(self.ttl_highlighter.selections(self.ttl_diagnostics))
+        details = [f"Line {issue.line_number} · {issue.message}" for issue in self.ttl_diagnostics[:10]]
+        details.append("Tera Term checks the saved macro at runtime.")
+        self.status_label.setToolTip("\n".join(details))
 
     def validation_errors(self) -> list[CommandValidationIssue]:
         if is_ttl(self.path):
+            # Static TTL diagnostics are advisory. The native engine owns execution.
             if self._dirty:
-                return [CommandValidationIssue(1, self._ttl_status(), severity="error")]
+                return [CommandValidationIssue(1, "Save the Tera Term macro before running.", severity="error")]
             return []
         return [
             issue
@@ -1482,6 +1517,10 @@ class CommandFileEditorDialog(QDialog):
     def apply_theme_palette(self, theme: ThemePalette) -> None:
         self.editor.apply_theme_palette(theme)
         self.highlighter.apply_theme(theme)
+        with QSignalBlocker(self.editor):
+            self.ttl_highlighter.apply_theme(theme)
+            if self.ttl_highlighter.document() is not None:
+                self.editor.set_diagnostic_selections(self.ttl_highlighter.selections(self.ttl_diagnostics))
 
     def restore_text(self, text: str, *, dirty: bool) -> None:
         self.editor.setPlainText(text)
@@ -1490,11 +1529,17 @@ class CommandFileEditorDialog(QDialog):
         self.update_validation_status()
 
     def _warn_unknown_changed(self, checked: bool) -> None:
-        self.highlighter.set_warn_unknown(checked)
+        if is_ttl(self.path):
+            self._ttl_warn_unknown = checked
+            self._check_ttl()
+        else:
+            self.highlighter.set_warn_unknown(checked)
         self.update_validation_status()
 
     def _text_changed(self) -> None:
         self._dirty = True
+        if is_ttl(self.path):
+            self._check_ttl()
         self._refresh_completion_model()
         self.refresh_search_matches(reset=False)
         self.update_window_state()
@@ -1818,8 +1863,7 @@ class CommandFileEditorDialog(QDialog):
     def new_file(self) -> None:
         if not self.confirm_save_or_discard_if_dirty():
             return
-        self._set_path(None)
-        self.editor.setPlainText("")
+        self._set_path(None, text="")
         self._dirty = False
         self.update_window_state()
         self.update_validation_status()
@@ -1837,14 +1881,35 @@ class CommandFileEditorDialog(QDialog):
         if path:
             self.load_path(Path(path))
 
-    def _set_path(self, path: Path | None) -> None:
+    def _set_path(self, path: Path | None, *, text: str | None = None) -> None:
         self.path = path
         ttl = is_ttl(path)
-        self.warn_unknown.setEnabled(not ttl)
-        document = None if ttl else self.editor.document()
-        if self.highlighter.document() is not document:
-            self.highlighter.setDocument(document)
-        self._refresh_completion_model()
+        active, inactive = (
+            (self.ttl_highlighter, self.highlighter) if ttl else (self.highlighter, self.ttl_highlighter)
+        )
+        switched = active.document() is not self.editor.document()
+        if switched:
+            # Changing formats is not a text edit. Detach before attaching so
+            # only one highlighter ever handles the active document.
+            with QSignalBlocker(self.editor), QSignalBlocker(self.warn_unknown):
+                inactive.setDocument(None)
+                active.setDocument(self.editor.document())
+                self.warn_unknown.setChecked(self._ttl_warn_unknown if ttl else self.highlighter.warn_unknown)
+            if not ttl:
+                self.ttl_diagnostics = []
+                self.editor.set_diagnostic_selections([])
+                self.status_label.setToolTip("")
+        # On Open, replace the outgoing buffer before invoking the new parser.
+        # Save As changes language in place without emitting textChanged.
+        if text is not None:
+            self.editor.setPlainText(text)
+        else:
+            self._refresh_completion_model()
+            if switched and ttl:
+                self._check_ttl()
+        if switched:
+            with QSignalBlocker(self.editor):
+                active.rehighlight()
 
     def load_path(self, path: Path, *, notify_errors: bool = True) -> bool:
         try:
@@ -1859,16 +1924,14 @@ class CommandFileEditorDialog(QDialog):
             if notify_errors:
                 QMessageBox.warning(self, "Open Command File", str(exc))
                 return False
-            self._set_path(path)
-            self.editor.setPlainText("")
+            self._set_path(path, text="")
             self._dirty = False
             self.update_window_state()
             self.update_validation_status()
             self.status_label.setText(f"Could not open {path.name}: {exc}")
             return False
         self.load_error = None
-        self._set_path(path)
-        self.editor.setPlainText(text)
+        self._set_path(path, text=text)
         self._dirty = False
         self.update_window_state()
         self.update_validation_status()
@@ -1884,7 +1947,10 @@ class CommandFileEditorDialog(QDialog):
             return False
         self._dirty = False
         self.update_window_state()
-        self.status_label.setText(f"Saved {self.path}")
+        if is_ttl(self.path):
+            self.update_validation_status()
+        else:
+            self.status_label.setText(f"Saved {self.path}")
         return True
 
     def save_as(self) -> bool:

@@ -292,12 +292,12 @@ poll-driven side effect should usually go in the same place.
 
 ### Fix Command Editor Highlighting
 
-1. Edit `src/ComPort_Zone/command_editor_highlighting.py`.
-2. Keep parser/search/domain logic elsewhere.
+1. For CPZ, edit `src/ComPort_Zone/command_editor_highlighting.py`.
+2. For TTL, edit `src/ComPort_Zone/ttl_highlighting.py`. Keep tokenization in `ttl/syntax.py` and advisory checks in `ttl/validation.py`.
 3. Run:
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest tests/test_command_editor_highlighting -q
+.\.venv\Scripts\python.exe -m unittest tests.test_command_editor_highlighting tests.test_ttl_syntax tests.test_ttl_editor -q
 ```
 
 ### Fix Quick Commands Or Quick Files
