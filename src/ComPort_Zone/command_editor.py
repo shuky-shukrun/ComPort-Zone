@@ -79,7 +79,8 @@ from .quick_actions_panel import (
 )
 from .quick_actions_sidebar import QuickActionsSidebar, QuickActionsSidebarActions
 from .themes import VS_CODE_DARK, ThemePalette
-from .ttl.validation import Diagnostic, validate_ttl
+from .ttl.completion import CompletionContext, completion_context, suggestions as ttl_suggestions
+from .ttl.validation import Diagnostic, TtlAnalysis, analyze_ttl
 from .ttl_highlighting import TtlHighlighter, diagnostic_summary
 from .ui.search_overlay import SearchOverlay
 from .ui.tokens import DRAWER_MAX_W, DRAWER_MIN_W, FONT_BTN_H, FONT_BTN_W, SPLITTER_HANDLE
@@ -156,6 +157,7 @@ class CommandTextEdit(QTextEdit):
         self._description_by_command: dict[str, str] = {}
         self._completion_palette: dict[str, str] | None = None
         self.completion_refresh_callback: Callable[[str], None] | None = None
+        self.ttl_completion_callback: Callable[[CompletionContext], None] | None = None
         self.font_zoom_callback: Callable[[int], None] | None = None
         self.save_callback: Callable[[], None] | None = None
         self.save_as_callback: Callable[[], None] | None = None
@@ -406,7 +408,7 @@ class CommandTextEdit(QTextEdit):
         both resolve, while scripting directives and comments resolve to nothing.
         Matching is case-insensitive to mirror SCPI's case-insensitive commands.
         """
-        if not self._description_by_command:
+        if self.ttl_completion_callback or not self._description_by_command:
             return ""
         stripped = strip_c_style_comment(self.textCursor().block().text())
         if not stripped or stripped.startswith("#"):
@@ -452,7 +454,22 @@ class CommandTextEdit(QTextEdit):
         finally:
             painter.end()
 
+    def _ttl_context(self) -> CompletionContext | None:
+        cursor = self.textCursor()
+        if cursor.hasSelection():
+            return None
+        block = cursor.block()
+        # Let Qt extract the prefix so characters outside the BMP count once
+        # when passing a column to the Python tokenizer.
+        cursor.setPosition(block.position(), QTextCursor.MoveMode.KeepAnchor)
+        return completion_context(
+            block.text(), len(cursor.selectedText()), in_comment=block.previous().userState() == 1,
+        )
+
     def token_under_cursor(self) -> str:
+        if self.ttl_completion_callback:
+            context = self._ttl_context()
+            return context.prefix if context else ""
         cursor = self.textCursor()
         position = cursor.positionInBlock()
         text = cursor.block().text()
@@ -466,9 +483,19 @@ class CommandTextEdit(QTextEdit):
 
     def insert_completion(self, completion: str) -> None:
         cursor = self.textCursor()
-        token = self.token_under_cursor()
-        if token:
-            cursor.movePosition(QTextCursor.MoveOperation.Left, QTextCursor.MoveMode.KeepAnchor, len(token))
+        if self.ttl_completion_callback:
+            context = self._ttl_context()
+            if context is None:
+                return
+            # TTL names are ASCII. Replace the whole identifier, including
+            # any suffix to the right of the caret, without consuming operators.
+            position = cursor.position()
+            cursor.setPosition(position - len(context.prefix))
+            cursor.setPosition(position + len(context.suffix), QTextCursor.MoveMode.KeepAnchor)
+        else:
+            token = self.token_under_cursor()
+            if token:
+                cursor.movePosition(QTextCursor.MoveOperation.Left, QTextCursor.MoveMode.KeepAnchor, len(token))
         cursor.insertText(completion)
         self.setTextCursor(cursor)
 
@@ -486,12 +513,20 @@ class CommandTextEdit(QTextEdit):
     def show_completions(self, *, forced: bool = False) -> None:
         if not self.completer:
             return
-        token = self.token_under_cursor()
-        if self.completion_refresh_callback:
-            self.completion_refresh_callback(token)
-        if not forced and len(token) < 2:
-            self.completer.popup().hide()
-            return
+        if self.ttl_completion_callback:
+            context = self._ttl_context()
+            if context is None or (not forced and len(context.prefix) < 2):
+                self.completer.popup().hide()
+                return
+            token = context.prefix
+            self.ttl_completion_callback(context)
+        else:
+            token = self.token_under_cursor()
+            if self.completion_refresh_callback:
+                self.completion_refresh_callback(token)
+            if not forced and len(token) < 2:
+                self.completer.popup().hide()
+                return
         self.completer.setCompletionPrefix(token)
         if self.completer.completionCount() <= 0:
             self.completer.popup().hide()
@@ -760,13 +795,15 @@ class CommandFileEditorDialog(QDialog):
         self.completer = QCompleter(self.completion_model, self)
         self.editor.setCompleter(self.completer)
         self.editor.set_completion_refresh_callback(self._refresh_completion_model)
+        if is_ttl(path):
+            self.editor.ttl_completion_callback = self._refresh_ttl_completions
         # Construct detached for TTL so even the first Qt rehighlight cannot
         # invoke the CPZ parser on a macro.
         self.highlighter = CommandFileHighlighter(
             self if is_ttl(path) else self.editor.document(), self.sources
         )
         self.ttl_highlighter = TtlHighlighter(self.editor.document() if is_ttl(path) else self)
-        self.ttl_diagnostics: list[Diagnostic] = []
+        self._ttl_analysis = TtlAnalysis()
         self._ttl_warn_unknown = True
         self._ttl_summary = diagnostic_summary([])
         if theme_palette is not None:
@@ -1485,8 +1522,12 @@ class CommandFileEditorDialog(QDialog):
         state = "Save before running" if self._dirty else "Saved"
         return f"{self._ttl_summary} · {state}"
 
+    @property
+    def ttl_diagnostics(self) -> list[Diagnostic]:
+        return self._ttl_analysis.issues
+
     def _check_ttl(self) -> None:
-        self.ttl_diagnostics = validate_ttl(self.text(), warn_unknown=self._ttl_warn_unknown)
+        self._ttl_analysis = analyze_ttl(self.text(), warn_unknown=self._ttl_warn_unknown)
         self._ttl_summary = diagnostic_summary(self.ttl_diagnostics)
         self.editor.set_diagnostic_selections(self.ttl_highlighter.selections(self.ttl_diagnostics))
         details = [f"Line {issue.line_number} · {issue.message}" for issue in self.ttl_diagnostics[:10]]
@@ -1560,6 +1601,11 @@ class CommandFileEditorDialog(QDialog):
                     if command.description.strip()
                 }
             )
+
+    def _refresh_ttl_completions(self, context: CompletionContext) -> None:
+        rows = ttl_suggestions(context, self._ttl_analysis)
+        self.completion_model.setStringList(list(rows))
+        self.editor.set_completion_descriptions(rows)
 
     def refresh_workspace_side_panel(self) -> None:
         if not hasattr(self, "quick_command_list"):
@@ -1882,8 +1928,11 @@ class CommandFileEditorDialog(QDialog):
             self.load_path(Path(path))
 
     def _set_path(self, path: Path | None, *, text: str | None = None) -> None:
-        self.path = path
         ttl = is_ttl(path)
+        if is_ttl(self.path) or ttl:
+            self.completer.popup().hide()
+            self.editor.ttl_completion_callback = self._refresh_ttl_completions if ttl else None
+        self.path = path
         active, inactive = (
             (self.ttl_highlighter, self.highlighter) if ttl else (self.highlighter, self.ttl_highlighter)
         )
@@ -1896,7 +1945,7 @@ class CommandFileEditorDialog(QDialog):
                 active.setDocument(self.editor.document())
                 self.warn_unknown.setChecked(self._ttl_warn_unknown if ttl else self.highlighter.warn_unknown)
             if not ttl:
-                self.ttl_diagnostics = []
+                self._ttl_analysis = TtlAnalysis()
                 self.editor.set_diagnostic_selections([])
                 self.status_label.setToolTip("")
         # On Open, replace the outgoing buffer before invoking the new parser.

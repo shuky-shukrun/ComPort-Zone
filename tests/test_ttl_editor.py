@@ -5,13 +5,15 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from PySide6.QtCore import QEvent
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QFont, QHelpEvent, QTextCharFormat, QTextCursor
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QToolTip
 
 from ComPort_Zone.command_editor import CommandFileEditorDialog
 from ComPort_Zone.command_editor_core import CommandEditorSources
 from ComPort_Zone.command_file_service import CommandFileService
+from ComPort_Zone.models import QuickCommand
 from ComPort_Zone.themes import COMPORT_DARK, COMPORT_LIGHT
 
 
@@ -46,6 +48,155 @@ class TtlEditorTests(unittest.TestCase):
 
     def colors(self, line):
         return [fmt.foreground().color().name() for _, _, fmt in self.formats(line)]
+
+    def focus_at_end(self):
+        self.dialog.show()
+        self.addCleanup(self.dialog.hide)
+        self.editor.setFocus()
+        self.editor.moveCursor(QTextCursor.MoveOperation.End)
+        self.qt.processEvents()
+        return self.dialog.completer.popup()
+
+    def test_ttl_popup_typing_navigation_and_tab_insert_only_the_name(self):
+        with patch.object(CommandEditorSources, "suggestions", side_effect=AssertionError), \
+                patch("ComPort_Zone.command_editor.command_text_from_line", side_effect=AssertionError):
+            dialog = self.open_editor("    ")
+            popup = self.focus_at_end()
+            QTest.keyClicks(self.editor, "S")
+            self.assertFalse(popup.isVisible())
+            QTest.keyClicks(self.editor, "eN")
+            self.assertTrue(popup.isVisible())
+            self.assertEqual(dialog.completer.currentCompletion(), "send")
+            QTest.keyClick(popup, Qt.Key.Key_Down)
+            self.assertEqual(popup.currentIndex().data(), "sendln")
+            self.assertIn("CR", self.editor._completion_descriptions["sendln"])
+            self.assertEqual(self.editor._current_line_description(), "")
+            QTest.keyClick(popup, Qt.Key.Key_Tab)
+            self.assertEqual(dialog.text(), "    sendln")
+            self.assertFalse(popup.isVisible())
+            self.assertTrue(dialog.is_dirty())
+            self.assertEqual(dialog.ttl_diagnostics, [])
+            self.editor.undo()
+            self.assertEqual(dialog.text(), "    SeN")
+
+    def test_ctrl_space_at_empty_statement_keeps_saved_macro_runnable(self):
+        dialog = self.open_editor("SendBuffer = 'HELLO'\n")
+        popup = self.focus_at_end()
+        QTest.keyClick(self.editor, Qt.Key.Key_Space, Qt.KeyboardModifier.ControlModifier)
+        self.assertTrue(popup.isVisible())
+        rows = dialog.completion_model.stringList()
+        self.assertEqual(rows[:2], ["send", "sendln"])
+        self.assertIn("SendBuffer", rows)
+        self.assertNotIn("@@wait", rows)
+        self.assertNotIn("MEAS:VOLT?", rows)
+        QTest.keyClick(popup, Qt.Key.Key_Escape)
+        self.assertFalse(dialog.is_dirty())
+        self.assertEqual(dialog.validation_errors(), [])
+
+    def test_ctrl_space_forward_label_esc_and_enter_use_existing_keyboard_policy(self):
+        dialog = self.open_editor("if result <> 1 goto \n:Retry\n:Stop")
+        popup = self.focus_at_end()
+        self.editor.moveCursor(QTextCursor.MoveOperation.Start)
+        self.editor.moveCursor(QTextCursor.MoveOperation.EndOfBlock)
+        QTest.keyClick(self.editor, Qt.Key.Key_Space, Qt.KeyboardModifier.ControlModifier)
+        self.assertTrue(popup.isVisible())
+        self.assertEqual(dialog.completion_model.stringList(), ["Retry", "Stop"])
+        QTest.keyClick(popup, Qt.Key.Key_Escape)
+        self.assertFalse(popup.isVisible())
+        self.assertFalse(dialog.is_dirty())
+        QTest.keyClicks(self.editor, "re")
+        QTest.keyClick(popup, Qt.Key.Key_Tab)
+        self.assertEqual(dialog.text(), "if result <> 1 goto Retry\n:Retry\n:Stop")
+        self.assertEqual(dialog.ttl_diagnostics, [])
+        self.editor.moveCursor(QTextCursor.MoveOperation.End)
+        self.editor.insertPlainText("\n")
+        QTest.keyClicks(self.editor, "wai")
+        self.assertTrue(popup.isVisible())
+        QTest.keyClick(popup, Qt.Key.Key_Return)
+        self.assertTrue(dialog.text().endswith("\nwai\n"))
+        self.assertFalse(popup.isVisible())
+
+    def test_forced_completion_at_midword_keeps_operators_unicode_and_suffix_text(self):
+        dialog = self.open_editor("/* 🔌 */ x = 2*reSbad-1 ; tail")
+        popup = self.focus_at_end()
+        cursor = self.document.find("reS")
+        cursor.clearSelection()
+        self.editor.setTextCursor(cursor)
+        self.editor.show_completions(forced=True)
+        self.assertTrue(popup.isVisible())
+        self.assertEqual(dialog.completer.currentCompletion(), "result")
+        self.editor.accept_current_completion()
+        self.assertEqual(dialog.text(), "/* 🔌 */ x = 2*result-1 ; tail")
+        self.assertEqual(dialog.ttl_diagnostics, [])
+
+    def test_ctrl_space_and_typing_skip_strings_comments_numbers_and_selected_text(self):
+        dialog = self.open_editor("")
+        popup = self.focus_at_end()
+        for before in ["; ", "/*\n", "sendln '", 'wait "', "/* one */ /* two\n\n"]:
+            with self.subTest(before=before):
+                dialog.setPlainText(before)
+                self.editor.moveCursor(QTextCursor.MoveOperation.End)
+                QTest.keyClicks(self.editor, "se")
+                self.assertFalse(popup.isVisible())
+                self.editor.show_completions(forced=True)
+                self.assertFalse(popup.isVisible())
+        QTest.keyClicks(self.editor, " */ sen")
+        self.assertTrue(popup.isVisible())
+        QTest.keyClick(popup, Qt.Key.Key_Escape)
+        dialog.setPlainText("send #13")
+        self.editor.moveCursor(QTextCursor.MoveOperation.End)
+        self.editor.show_completions(forced=True)
+        self.assertFalse(popup.isVisible())
+        self.editor.selectAll()
+        self.editor.show_completions(forced=True)
+        self.assertFalse(popup.isVisible())
+        self.assertEqual(dialog.text(), "send #13")
+
+    def test_popup_refreshes_names_on_restore_and_open_without_leaking_cpz_sources(self):
+        dialog = self.open_editor("Reading = 1\nsendln re")
+        popup = self.focus_at_end()
+        dialog.sources.history_commands = ["READ:CURR?"]
+        dialog.sources.quick_commands = [QuickCommand(label="Read", command="READ?", description="Read value")]
+        self.editor.show_completions()
+        self.assertEqual(dialog.completion_model.stringList(), ["Reading", "result"])
+        dialog.restore_text("Response = 1\nsendln re", dirty=False)
+        self.editor.moveCursor(QTextCursor.MoveOperation.End)
+        self.editor.show_completions()
+        self.assertEqual(dialog.completion_model.stringList(), ["Response", "result"])
+        cpz = self.root / "example.cpz"
+        CommandFileService().save_text(cpz, "REA")
+        self.assertTrue(dialog.load_path(cpz))
+        self.assertFalse(popup.isVisible())
+        self.editor.moveCursor(QTextCursor.MoveOperation.End)
+        self.editor.show_completions()
+        expected = dialog.sources.suggestions("REA", prefix="REA", exclude="REA")
+        self.assertEqual(dialog.completion_model.stringList(), expected)
+        self.assertIn("READ:CURR?", expected)
+        self.assertEqual(self.editor._completion_descriptions, {"READ?": "Read value"})
+        self.assertTrue(dialog.load_path(self.macro))
+        self.assertFalse(popup.isVisible())
+        self.editor.moveCursor(QTextCursor.MoveOperation.End)
+        self.editor.show_completions()
+        self.assertEqual(dialog.completion_model.stringList(), ["Reading", "result"])
+        self.assertFalse(dialog.is_dirty())
+
+    def test_save_as_restores_cpz_completion_list_and_insertion(self):
+        dialog = self.open_editor("SIN", cpz=True)
+        popup = self.focus_at_end()
+        self.editor.show_completions()
+        original = dialog.completion_model.stringList()
+        self.assertEqual(dialog.completer.currentCompletion(), "SINK:CURR")
+        for path in [self.macro, self.root / "back.cpz"]:
+            with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                self.assertTrue(dialog.save_as())
+            self.assertFalse(popup.isVisible())
+            self.editor.show_completions()
+            if path == self.macro:
+                self.assertFalse(popup.isVisible())
+                self.assertNotIn("SINK:CURR", dialog.completion_model.stringList())
+        self.assertEqual(dialog.completion_model.stringList(), original)
+        self.editor.accept_current_completion()
+        self.assertEqual(dialog.text(), "SINK:CURR")
 
     def test_formats_multiline_comments_and_change_of_theme(self):
         dialog = self.open_editor("""if result <> $FF then
@@ -151,7 +302,7 @@ goto Retry""")
             dialog.warn_unknown.setChecked(False)
             dialog.warn_unknown.setChecked(True)
             cpz.assert_not_called()
-        with patch("ComPort_Zone.command_editor.validate_ttl", side_effect=AssertionError):
+        with patch("ComPort_Zone.command_editor.analyze_ttl", side_effect=AssertionError):
             self.assertTrue(dialog.load_path(original))
             self.qt.processEvents()
             self.assertIsNone(dialog.ttl_highlighter.document())

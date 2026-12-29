@@ -152,6 +152,12 @@ checker in `ttl/validation.py`. The highlighter tracks block comments across
 lines. The editor overlays whole-buffer diagnostics alongside search matches.
 Static findings are advisory. Unsaved macros still require saving before Run.
 
+The TTL checker collects variable and label names in the same pass as diagnostics.
+`ttl/completion.py` uses those names, the keyword catalog and the cursor's line
+to suggest commands, operands or label targets. The editor reuses the shared
+popup and keyboard controls. CPZ suggestions, token boundaries and saved-command
+descriptions stay on the CPZ path.
+
 Saved `.ttl` files use the Qt-free `ttl` package. The desktop controller selects
 `MacroRunner` for the run lifecycle
 and exposes the same `BatchRunSnapshot` to terminal controls and panel scheduling.

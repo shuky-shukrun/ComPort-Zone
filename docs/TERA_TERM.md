@@ -74,11 +74,32 @@ line-delimited events including raw RX in the `hex` field.
 ## Editing macros
 
 Open a `.ttl` file or use **Save As** with the Tera Term extension. The editor
-recognizes the extension in any letter case. Highlighting and live checks work
-without installing Tera Term or connecting to a device. Control words, terminal
+recognizes the extension in any letter case. Highlighting, autocomplete and live
+checks work without installing Tera Term or connecting to a device. Control words, terminal
 commands, built-ins, system variables, labels, numbers, strings and comments
 have distinct colors in light and dark themes. Character codes such as `#13`
 are part of TTL strings. Use `;` for a line comment or `/* ... */` across lines.
+
+### Autocomplete
+
+Type two characters or press **Ctrl+Space** to open suggestions at the cursor.
+Use the arrow keys to select a row and **Tab** to insert the name. **Esc**
+closes the list. **Enter** starts a new line without accepting a suggestion.
+
+| Type | Suggestions |
+| --- | --- |
+| `sen` | `send`, `sendln` and other matching commands, with a short description |
+| `if res` | `result` and matching variables from this macro |
+| `if result = 1 th` | `then` |
+| `goto re` or `call re` | Matching labels such as `:Retry`, inserted as `Retry` |
+
+Matching ignores case. The editor preserves the spelling of local names and
+finds labels anywhere in the current file. It skips quoted strings and comments
+and never reads included files. Commands that the CPZ bridge cannot run appear
+last with a warning. Terminal history, Quick Commands and CPZ directives stay
+out of the TTL list.
+
+### Live checks
 
 Hover over an underline for an explanation. The status bar counts each kind
 of issue. Hover over the counts for a list of the first ten findings.
@@ -97,8 +118,8 @@ or opens included files. A label defined in an include can therefore produce
 a warning.
 
 Save edits before running. The checks are advisory and Tera Term makes the
-final syntax decision when it runs the saved file. CPZ completions and
-parameter substitution stay off for TTL. The CLI's `validate file.ttl` exits
+final syntax decision when it runs the saved file. CPZ parameter substitution
+stays off for TTL. The CLI's `validate file.ttl` exits
 2 without executing the file. `--param` is a CPZ-only option. TTL controls
 its own timeouts and failure handling.
 
@@ -143,7 +164,7 @@ and one trailing NUL. Both directions escape bytes 00 and 01 as 01 01 and
 within the engine's one-second DDE deadline.
 
 ```powershell
-.\run_tests.bat tests.test_ttl_syntax tests.test_ttl_editor tests.test_ttl tests.test_ttl_windows
+.\run_tests.bat tests.test_ttl_syntax tests.test_ttl_completion tests.test_ttl_editor tests.test_ttl tests.test_ttl_windows
 ```
 
 The Windows tests run automatically when the pinned runtime is installed.

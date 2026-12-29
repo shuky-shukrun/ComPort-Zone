@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .syntax import UNSUPPORTED, WORD_OPERATORS, Token, tokenize_line
 
@@ -14,6 +14,15 @@ class Diagnostic:
     length: int
     message: str
     severity: str
+
+
+@dataclass(slots=True)
+class TtlAnalysis:
+    """Findings and case-insensitive names collected in one pass over the buffer."""
+
+    issues: list[Diagnostic] = field(default_factory=list)
+    labels: dict[str, str] = field(default_factory=dict)
+    variables: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -121,16 +130,15 @@ def _literal(token: Token) -> int:
 class _Checker:
     def __init__(self, warn_unknown: bool):
         self.warn_unknown = warn_unknown
-        self.issues: list[Diagnostic] = []
+        self.analysis = TtlAnalysis()
         self.blocks: list[_Block] = []
-        self.labels: set[str] = set()
         self.references: list[tuple[int, Token]] = []
         self.line = 0
 
     def report(self, token: Token, message: str, severity: str = "error", *, line: int | None = None) -> None:
-        self.issues.append(Diagnostic(line or self.line, token.start, len(token.text), message, severity))
+        self.analysis.issues.append(Diagnostic(line or self.line, token.start, len(token.text), message, severity))
 
-    def check(self, text: str) -> list[Diagnostic]:
+    def check(self, text: str) -> TtlAnalysis:
         comment = None
         for self.line, line in enumerate(text.split("\n"), 1):
             tokens, in_comment = tokenize_line(line.removesuffix("\r"), comment is not None)
@@ -149,9 +157,10 @@ class _Checker:
         for block in self.blocks:
             self.report(block.opener, f"Missing '{_CLOSERS[block.opener.word]}'.", line=block.line)
         for line, token in self.references:
-            if token.word not in self.labels:
+            if token.word not in self.analysis.labels:
                 self.report(token, f"Label '{token.text}' was not found in this file.", "warning", line=line)
-        return sorted(self.issues, key=lambda issue: (issue.line_number, issue.start))
+        self.analysis.issues.sort(key=lambda issue: (issue.line_number, issue.start))
+        return self.analysis
 
     def check_line(self, tokens: list[Token]) -> None:
         for token in tokens:
@@ -164,13 +173,20 @@ class _Checker:
 
         head = tokens[0]
         if head.kind == "label":
-            name = head.word[1:].strip()
+            name = head.text[1:].strip()
             if not name or len(tokens) != 1:
                 raise _SyntaxError(head, "Expected a single label name after ':'.")
-            if name in self.labels:
-                self.report(head, f"Duplicate label '{name}'.")
-            self.labels.add(name)
+            if name.lower() in self.analysis.labels:
+                self.report(head, f"Duplicate label '{name.lower()}'.")
+            self.analysis.labels.setdefault(name.lower(), name)
             return
+
+        # Identifiers in expressions and arguments include output variables
+        # introduced by commands like sprintf2. Ignore unrecognized command names.
+        if head.kind != "identifier" or (len(tokens) > 1 and tokens[1].text in {"=", "["}):
+            for token in tokens:
+                if token.kind == "identifier":
+                    self.analysis.variables.setdefault(token.word, token.text)
 
         # A single-line IF can precede another command, including another IF.
         start = 0
@@ -278,5 +294,9 @@ class _Checker:
                 self.report(screen, "CPZ does not support logging the screen buffer.", "compatibility")
 
 
-def validate_ttl(text: str, *, warn_unknown: bool = True) -> list[Diagnostic]:
+def analyze_ttl(text: str, *, warn_unknown: bool = True) -> TtlAnalysis:
     return _Checker(warn_unknown).check(text)
+
+
+def validate_ttl(text: str, *, warn_unknown: bool = True) -> list[Diagnostic]:
+    return analyze_ttl(text, warn_unknown=warn_unknown).issues
