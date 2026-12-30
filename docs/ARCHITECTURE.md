@@ -176,6 +176,14 @@ The desktop controller selects `MacroRunner` for the run lifecycle
 and exposes the same `BatchRunSnapshot` to terminal controls and panel scheduling.
 CLI `run`, `files run`, and REPL `/run` call `run_macro` synchronously.
 
+`scripts/build_exe.ps1` stages the verified Tera Term files with
+`scripts/install_ttl_runtime.ps1` after PyInstaller finishes. Both packages
+ship the runtime in `app/runtimes/teraterm-5.7.2-x64` beside the executable.
+`ttl.runtime_directory()` honors `CPZ_TTL_RUNTIME`, then checks the frozen
+executable's bundle before the development installation in local app data.
+Binary verification runs on macro execution. `scripts/check_ttl_bundle.py`
+also verifies the portable marker and notices during packaging.
+
 `ttl/_dde.py` owns one DDEML instance, topic, message pump, and pinned child
 process per run. `ttl/host.py` maps DDE requests to the selected adapter and feeds
 raw bytes from a private monitor subscription back to the macro. This leaves

@@ -1,11 +1,16 @@
-# Optional, per-user portable runtime. Use -Archive for offline installation.
+# Shared by source installs and Windows builds. Use -Archive for offline installation.
 [CmdletBinding()]
 param(
     [string]$Archive,
-    [string]$Destination = (Join-Path $env:LOCALAPPDATA 'ComPortZone\runtimes\teraterm-5.7.2-x64')
+    [string]$Destination,
+    [string]$RuntimeRoot = (Join-Path $env:LOCALAPPDATA 'ComPortZone\runtimes')
 )
 $ErrorActionPreference = 'Stop'
-$release = 'teraterm-5.7.2-x64'
+$version = '5.7.2'
+$release = "teraterm-$version-x64"
+if (-not $Destination) {
+    $Destination = Join-Path $RuntimeRoot $release
+}
 $digest = '606b55a30bff0bb9fc8092ade1dbbeadbfc309e338e5b7839d7a10070b88a3d6'
 $download = $null
 $zip = $null
@@ -13,7 +18,8 @@ try {
     if (-not $Archive) {
         $download = [IO.Path]::GetTempFileName()
         $Archive = $download
-        $url = "https://github.com/TeraTermProject/teraterm/releases/download/v5.7.2/$release.zip"
+        $url = "https://github.com/TeraTermProject/teraterm/releases/download/v$version/$release.zip"
+        $ProgressPreference = 'SilentlyContinue'
         Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $Archive
     }
     if ((Get-FileHash -Algorithm SHA256 -LiteralPath $Archive).Hash -ne $digest) {
@@ -27,7 +33,7 @@ try {
         $entry = $zip.GetEntry("$release/$file")
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $folder.FullName $file), $true)
     }
-    Write-Output "Installed the Tera Term 5.7.2 macro runtime and license in $Destination"
+    Write-Output "Installed the Tera Term $version macro runtime and license in $Destination"
 }
 finally {
     if ($zip) { $zip.Dispose() }

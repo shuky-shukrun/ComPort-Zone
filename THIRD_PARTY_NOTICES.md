@@ -1,5 +1,19 @@
 # Third-Party Notices
 
+## Tera Term macro runtime
+
+Windows packages include the unmodified macro engine and common library from
+[Tera Term 5.7.2 x64](https://github.com/TeraTermProject/teraterm/releases/tag/v5.7.2).
+
+Copyright (C) 1994-1998 T. Teranishi and (C) 2004-2026 TeraTerm Project.
+All rights reserved.
+
+The full license, redistribution conditions and disclaimer are included in
+[`license.txt`](app/runtimes/teraterm-5.7.2-x64/license.txt). The **License and
+Copyright** section of [`teraterm.chm`](app/runtimes/teraterm-5.7.2-x64/teraterm.chm)
+contains the upstream third-party library notices. Both files accompany
+`ttpmacro.exe`, `ttpcmn.dll` and `portable.ini` in the Windows distribution.
+
 ## Tabler Icons
 
 This project includes a small embedded subset of Tabler Icons SVG path data.

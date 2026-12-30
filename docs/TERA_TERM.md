@@ -10,7 +10,20 @@ and shows TX and RX. No Tera Term terminal or second COM handle is needed.
 execute programs and show dialogs with your Windows user's permissions.
 Stopping a run does not undo earlier commands or stop programs the macro launched.
 
-## Install once on Windows x64
+## Windows installer and portable ZIP
+
+Both Windows packages include the official Tera Term 5.7.2 x64 macro
+runtime. Install ComPort Zone or extract the entire portable ZIP, including
+`app\runtimes\teraterm-5.7.2-x64`. You can run macros offline without
+installing Tera Term. ComPort Zone keeps the connection and launches
+`ttpmacro.exe` only when you run a macro.
+
+An explicit `CPZ_TTL_RUNTIME` directory takes precedence. Otherwise the
+packaged executable looks beside itself for the bundled runtime, then
+uses the per-user runtime if the bundle directory is absent. A damaged
+bundle fails verification. Reinstall or re-extract the package to repair it.
+
+## Running from source or a Python installation
 
 From the repository root, run the following in PowerShell.
 
@@ -39,6 +52,27 @@ For a custom install, pass `-Destination` and set `CPZ_TTL_RUNTIME` to that
 directory in the environment of both CPZ entry points. Keep it separate from a
 full Tera Term installation. CPZ rejects a directory containing `ttermpro.exe`.
 No file associations, registry changes or new Python packages are required.
+
+## Building Windows packages
+
+The build downloads the official ZIP and verifies its SHA-256 before
+extracting the five files listed above into the application folder. To build
+with a local copy of the pinned archive, run the following from the repository
+root with the build dependencies installed.
+
+```powershell
+.\scripts\build_exe.ps1 -TtlRuntimeArchive .\teraterm-5.7.2-x64.zip
+```
+
+The build checks the runtime files in the shared installer input and in the
+finished ZIP. The release workflow also installs the package on its Windows
+runner and runs both TTL and CPZ scripts against a UDP loopback endpoint.
+To repeat the check on an installed or extracted package, pass the folder
+containing `app` to the verifier.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\check_ttl_bundle.py "C:\path\to\ComPort Zone" --smoke
+```
 
 ### Third-party notices
 
@@ -222,7 +256,7 @@ and one trailing NUL. Both directions escape bytes 00 and 01 as 01 01 and
 within the engine's one-second DDE deadline.
 
 ```powershell
-.\run_tests.bat tests.test_ttl_reference tests.test_ttl_syntax tests.test_ttl_completion tests.test_ttl_editor tests.test_ttl tests.test_ttl_windows
+.\run_tests.bat tests.test_ttl_reference tests.test_ttl_syntax tests.test_ttl_completion tests.test_ttl_editor tests.test_ttl tests.test_ttl_windows tests.test_ttl_packaging
 ```
 
 The Windows tests run automatically when the pinned runtime is installed.

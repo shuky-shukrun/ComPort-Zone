@@ -2,7 +2,8 @@ param(
     [switch]$NoZip,
     [switch]$ForceInstall,
     [switch]$SkipInstaller,
-    [string]$InstallerCompilerPath = ""
+    [string]$InstallerCompilerPath = "",
+    [string]$TtlRuntimeArchive = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -500,6 +501,11 @@ if (Test-Path -LiteralPath $BundledSystemIcu) {
 }
 Invoke-Checked $VenvPython @((Join-Path $ScriptDir "check_qt_bundle.py"), (Join-Path $DistBundlePath "_internal"))
 
+Write-Step "Bundling the verified Tera Term macro runtime"
+# Stage outside _internal so PyInstaller never rewrites or scans the vendor binaries.
+& (Join-Path $ScriptDir "install_ttl_runtime.ps1") -Archive $TtlRuntimeArchive -RuntimeRoot (Join-Path $DistBundlePath "runtimes")
+$CheckTtlBundle = Join-Path $ScriptDir "check_ttl_bundle.py"
+
 Write-Step "Preparing publish folder"
 Remove-DirectoryInsideRoot -Path $PublishDir
 New-Item -ItemType Directory -Force -Path $PublishDir, $PublishAppDir | Out-Null
@@ -510,6 +516,7 @@ if ($BundleItems.Count -eq 0) {
 Copy-Item -LiteralPath $BundleItems.FullName -Destination $PublishAppDir -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $Root "README.md") -Destination $PublishDir -Force
 Copy-Item -LiteralPath (Join-Path $Root "THIRD_PARTY_NOTICES.md") -Destination $PublishDir -Force
+Invoke-Checked $VenvPython @($CheckTtlBundle, $PublishDir)
 
 if (-not $SkipInstaller) {
     Write-Step "Creating installer"
@@ -531,6 +538,7 @@ if (-not $NoZip) {
     }
     $PublishItems = Get-ChildItem -LiteralPath $PublishDir -Force
     Compress-Archive -LiteralPath $PublishItems.FullName -DestinationPath $ZipPath -Force
+    Invoke-Checked $VenvPython @($CheckTtlBundle, $ZipPath)
 }
 
 Write-Host ""

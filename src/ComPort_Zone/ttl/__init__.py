@@ -19,8 +19,8 @@ from ..transports import TransportAdapter
 from .host import MacroError, MacroHost, Profile
 
 RUNTIME_VERSION = "5.7.2"
-_RELEASE = f"teraterm-{RUNTIME_VERSION}-x64"
-_HASHES = {
+RUNTIME_FOLDER = f"teraterm-{RUNTIME_VERSION}-x64"
+RUNTIME_HASHES = {
     "ttpmacro.exe": "359049d5589d6f4a9e79c08c5c350c43a970c157bfff9e92658da345e38a248e",
     "ttpcmn.dll": "3a5b5cb3560cd3d28b4e0fa64db4fe900e36fbfa54b98cfdcb21f7f8658fbf75",
 }
@@ -29,7 +29,15 @@ _HASHES = {
 def runtime_directory() -> Path:
     if configured := os.getenv("CPZ_TTL_RUNTIME"):
         return Path(configured).resolve()
-    return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ComPortZone" / "runtimes" / _RELEASE
+    relative = Path("runtimes") / RUNTIME_FOLDER
+    local = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ComPortZone" / relative
+    if getattr(sys, "frozen", False):
+        # In both Windows packages the runtime is beside the executable,
+        # outside PyInstaller's _internal directory. Never probe the CWD.
+        bundled = Path(sys.executable).resolve().parent / relative
+        if bundled.exists() or not local.is_dir():
+            return bundled
+    return local
 
 
 def runtime_executable() -> Path:
@@ -37,14 +45,17 @@ def runtime_executable() -> Path:
         raise MacroError("Tera Term macros require Windows and the x64 macro runtime.")
     directory = runtime_directory()
     if (directory / "ttermpro.exe").exists():
-        raise MacroError("Use the isolated macro runtime from scripts\\install_ttl_runtime.ps1.")
-    for name, expected in _HASHES.items():
+        raise MacroError(f"Use an isolated macro runtime. Found a full Tera Term installation in {directory}.")
+    for name, expected in RUNTIME_HASHES.items():
         path = directory / name
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
-            raise MacroError(
-                f"Missing or incorrect Tera Term 5.7.2 x64 runtime ({path}). "
-                "Run scripts\\install_ttl_runtime.ps1."
-            )
+            if os.getenv("CPZ_TTL_RUNTIME"):
+                hint = "Correct or unset CPZ_TTL_RUNTIME."
+            elif getattr(sys, "frozen", False):
+                hint = "Reinstall ComPort Zone or extract the complete portable ZIP."
+            else:
+                hint = "Run scripts\\install_ttl_runtime.ps1."
+            raise MacroError(f"Missing or incorrect Tera Term {RUNTIME_VERSION} x64 runtime ({path}). {hint}")
     return directory / "ttpmacro.exe"
 
 

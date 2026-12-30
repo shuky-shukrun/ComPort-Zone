@@ -156,7 +156,9 @@ comport-zone
 
 ## Command files
 
-[Tera Term macros (`.ttl`)](docs/TERA_TERM.md) run on Windows with the optional official macro runtime. Install it once with `.\scripts\install_ttl_runtime.ps1`. Choose **+ → New Command File**, switch **Language** to **TTL**, select a connected terminal and click **Run** to try a macro without saving. For a saved file, you can also use `comport-zone run file.ttl --host 127.0.0.1 --tcp-port 5025`. ComPort Zone owns the connection and displays TX/RX.
+Both the Windows installer and portable ZIP include the official runtime for [Tera Term macros (`.ttl`)](docs/TERA_TERM.md). You can run macros offline without installing Tera Term. For source or Python installations, run `.\scripts\install_ttl_runtime.ps1` once.
+
+Choose **+ → New Command File**, switch **Language** to **TTL**, select a connected terminal and click **Run** to try a macro without saving. For a saved file, you can also use `comport-zone run file.ttl --host 127.0.0.1 --tcp-port 5025`. ComPort Zone owns the connection and displays TX/RX.
 
 The editor [highlights TTL, offers autocomplete and checks for common mistakes](docs/TERA_TERM.md#editing-macros) even without the runtime. Type two characters or press **Ctrl+Space** for suggestions and **Tab** to accept. Hover over an underline to see a syntax error, warning or CPZ compatibility note.
 
@@ -315,6 +317,8 @@ Bump the version, then build the installer and portable zip:
 ```
 
 `build_exe.bat` runs PyInstaller in one-folder mode, embeds Windows version properties, and (with [Inno Setup 6](https://jrsoftware.org/isinfo.php) installed) produces an installer. Output lands in `release\ComPort_Zone-X.Y.Z-win64\`, `…-win64.zip`, and `…-win64-setup.exe`. The installer is per-user and preserves your `settings.json` across upgrades.
+
+The build downloads and verifies the pinned Tera Term archive. To supply a [local copy](docs/TERA_TERM.md#building-windows-packages), run `.\scripts\build_exe.ps1 -TtlRuntimeArchive .\teraterm-5.7.2-x64.zip`.
 
 ## Development
 

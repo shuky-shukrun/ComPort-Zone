@@ -70,6 +70,17 @@ jobs:
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_exe.ps1
 
+      - name: Verify installed Tera Term runtime
+        shell: pwsh
+        env:
+          INSTALLER: ${{ steps.version.outputs.installer_path }}
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP "ComPort Zone install check"
+          $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /TASKS="" /DIR="' + $destination + '"'
+          $setup = Start-Process -FilePath (Resolve-Path $env:INSTALLER).Path -ArgumentList $arguments -WindowStyle Hidden -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Installer exited with code $($setup.ExitCode)" }
+          .\.venv\Scripts\python.exe scripts\check_ttl_bundle.py $destination --smoke
+
       - name: Upload release artifact
         uses: actions/upload-artifact@v7
         with:
