@@ -43,6 +43,36 @@ class MacroHostTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(MacroError):
                 decode_send(bad)
 
+    def test_text_cr_uses_active_session_or_script_without_changing_profile(self):
+        for setting, raw, expected, source in (
+            ("CRLF", False, b"\r\n", "CRLF (session)"),
+            ("LF", False, b"\n", "LF (session)"),
+            ("CR", False, b"\r", "CR (session)"),
+            ("None", False, b"\r", "CR (script, session set to None)"),
+            ("LF", True, b"\r", "CR (script)"),
+            ("CRLF", True, b"\r", "CR (script)"),
+        ):
+            with self.subTest(setting=setting, raw=raw):
+                self.transport.active_profile = SerialProfile(port="FAKE", line_ending=setting)
+                events = []
+                host = MacroHost(self.transport, self.profile, self.root, events.append, raw_eol=raw)
+                try:
+                    host.announce_line_ending()
+                    host.collect()
+                    self.assertEqual(events[0].message, f"TTL line ending: {source}")
+                    self.transport._raw.writes.clear()
+                    for payload in (b"Q\r", b"\r", b"a\rb\r", b"a\tb\r", b"Q\r\n", b"Q\n", b"Q", b"\xff\r", b"\0\r"):
+                        host._send(payload, binary=False)
+                    host._send(b"Q\r", binary=True)
+                    self.assertEqual(self.transport._raw.writes, [
+                        b"Q" + expected, expected, b"a\rb" + expected, b"a\tb" + expected,
+                        b"Q\r\n", b"Q\n", b"Q", b"\xff\r", b"\0\r", b"Q\r",
+                    ])
+                    self.assertEqual(self.transport.active_profile.line_ending, setting)
+                    self.assertEqual(self.profile.line_ending, "CRLF")
+                finally:
+                    host.close()
+
     def test_sync_budget_applies_to_escaped_bytes_and_resumes(self):
         rx = ReceiveBuffer()
         rx.feed(b"\0\1\xff")
@@ -135,7 +165,7 @@ class MacroHostTests(unittest.TestCase):
 
         def run(script):
             return controller.run_script_text(
-                script, source_path=original, set_last_script_path=path_changed,
+                script, source_path=original, set_last_script_path=path_changed, ttl_raw_eol=True,
                 collect_parameter_values=collect, parameter_prompt=Mock(),
             )
 
@@ -144,6 +174,7 @@ class MacroHostTests(unittest.TestCase):
             self.assertTrue(run(draft).started)
             try:
                 self.assertTrue(active.wait(2))
+                self.assertTrue(native.call_args.kwargs["raw_eol"])
                 path = native.call_args.args[0]
                 self.assertEqual(path.parent, self.root)
                 self.assertEqual(path.suffix, ".ttl")
@@ -194,6 +225,30 @@ class MacroHostTests(unittest.TestCase):
         result = runner.invoke(cli, ["validate", str(path)])
         self.assertEqual(result.exit_code, 2)
         self.assertIn("unavailable for TTL", result.output)
+
+    def test_ttl_raw_eol_on_cli_runs_and_quick_files(self):
+        path = self.root / "probe.ttl"
+        path.write_text("sendln 'Q'", encoding="ascii")
+        cpz = path.with_suffix(".cpz")
+        cpz.write_text("SEND Q", encoding="ascii")
+        self.transport.set_ports([{"device": "FAKE"}])
+        runner = CliRunner()
+        base = ["--config", str(self.root / "settings.json")]
+        with patch("ComPort_Zone.cli.commands.run.make_transport", return_value=self.transport) as make, \
+                patch("ComPort_Zone.cli.commands.run.runtime_executable"), \
+                patch("ComPort_Zone.cli.commands.run.run_macro", return_value=0) as run:
+            for command in (["run"], ["files", "run"]):
+                for flags in ([], ["--ttl-raw-eol"]):
+                    args = base + command + [str(path), "--port", "FAKE", "--line-ending", "LF"] + flags
+                    result = runner.invoke(cli, args)
+                    self.assertEqual(result.exit_code, 0, result.output)
+                    self.assertEqual(run.call_args.kwargs["raw_eol"], bool(flags))
+                    self.assertEqual(run.call_args.args[2].line_ending, "LF")
+                make.reset_mock()
+                result = runner.invoke(cli, base + command + [str(cpz), "--port", "FAKE", "--ttl-raw-eol"])
+                self.assertEqual(result.exit_code, 2, result.output)
+                self.assertIn(".ttl macros only", result.output)
+                make.assert_not_called()
 
 
 class MacroEditorTests(unittest.TestCase):

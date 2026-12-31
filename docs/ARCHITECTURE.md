@@ -175,6 +175,11 @@ independently of the editor tab. Clean macros retain their original path.
 The desktop controller selects `MacroRunner` for the run lifecycle
 and exposes the same `BatchRunSnapshot` to terminal controls and panel scheduling.
 CLI `run`, `files run`, and REPL `/run` call `run_macro` synchronously.
+The editor's **Use script line endings** checkbox travels with each
+`CommandRunRequest`. The CLI passes the equivalent `--ttl-raw-eol` flag.
+`MacroHost` resolves the effective ending from the live profile at startup
+and applies it only to a trailing CR in text. Session settings and the
+macro file stay unchanged.
 
 `scripts/build_exe.ps1` stages the verified Tera Term files with
 `scripts/install_ttl_runtime.ps1` after PyInstaller finishes. Both packages

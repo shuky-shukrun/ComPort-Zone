@@ -135,6 +135,38 @@ file when the macro finishes, stops or fails. Logs and other files the macro
 creates remain. If the macro relies on its exact filename, save it before
 running. Quick Files, the terminal's Run dialog and the CLI use saved files.
 
+### Line endings
+
+By default, `sendln` uses the selected terminal's line ending. For example,
+if a device answers manual commands with **CRLF**, `sendln 'SYST:ERR?'`
+sends the same bytes. If the session is set to **None**, CPZ keeps the
+macro's CR so that `sendln` still terminates the line.
+
+Check **Use script line endings** beside **Run** to preserve the macro's
+bytes. In a narrow pane, open **⋯** to find the checkbox. The choice applies
+to **Run** and **Run in Terminal** for this editor tab, including drafts.
+Opening a file starts with the default. Quick Files and the terminal's
+Run dialog always use the session default. The terminal reports the effective
+line ending when each macro starts.
+
+| TTL command | CRLF session, unchecked | Checked |
+| --- | --- | --- |
+| `sendln 'Q'` | Q + CRLF | Q + CR |
+| `send 'Q' #13` | Q + CRLF | Q + CR |
+| `send 'Q' #10` | Q + LF | Q + LF |
+| `send 'Q' #13#10` | Q + CRLF | Q + CRLF |
+| `send 'Q'` | Q | Q |
+| `sendbinary 'Q' 13` | Q + CR | Q + CR |
+
+Tera Term sends CPZ identical data for the first two rows. CPZ converts
+only the final CR of a text write, including `sendtext`. If your macro
+sends CR and LF in separate commands, check **Use script line endings**
+to avoid sending an extra LF on a CRLF session. You can also send both
+bytes in a single command with `send 'Q' #13#10`.
+
+For the same override in `run`, `files run` or the REPL's `/run`, add
+`--ttl-raw-eol`. It applies only to that invocation.
+
 ### Syntax highlighting
 
 Highlighting, autocomplete and live
@@ -206,7 +238,7 @@ pinned runtime.
 
 | CPZ support | Meaning | Example |
 | --- | --- | --- |
-| Supported | The native engine or the CPZ session handles the operation. | `sendln` sends a line ending in CR. |
+| Supported | The native engine or the CPZ session handles the operation. | `sendln` uses the session line ending by default. |
 | Partially supported | The details explain which arguments, transports or run modes work. | `logopen` requires binary logging without screen capture. `setdtr` requires serial with flow control off. `inputbox` requires an interactive run. |
 | Unsupported | The operation needs a terminal feature the CPZ bridge does not provide. | `settitle` needs a Tera Term window. |
 
@@ -220,7 +252,7 @@ supported command can be valid in the current session.
 | Area | Behavior |
 | --- | --- |
 | Native language | TTPMACRO handles variables, includes, loops, conditions, file and string operations, `timeout`, `mtimeout`, `result`, `inputstr` and regex captures. |
-| TX | `send`, `sendtext`, `sendln` and `sendbinary` use the macro's bytes. `sendln` supplies CR, independent of the command bar's line ending. Explicit CR/LF bytes are preserved. CPZ writes immediately, including unterminated requests. |
+| TX | [Line endings](#line-endings) apply to a final CR in text. Explicit LF, CRLF and `sendbinary` bytes are preserved. CPZ writes immediately, including unterminated requests. |
 | RX | `wait`, `waitln`, `waitregex`, `recvln` and `flushrecv` use the native receive buffer. `flushrecv` clears the macro buffer only. `setsync 1` gates each advise by encoded free space. Async mode has the engine's 16 KiB ring limit. A bridge backlog above 4 MiB fails the run. |
 | Connection | `testlink` reports 2 when connected and 1 when linked but disconnected. A connected `connect` returns 2. After `disconnect`, `connect` reuses the same CPZ profile, ignoring host, port and switches in the TTL string. A failed attempt sets `result` to 1. `gethostname` returns the selected host or COM name. |
 | Transports | Serial, raw TCP and UDP use the session's existing adapter. The macro sees a byte stream, including for UDP. USBTMC requires solicited reads and is rejected. CPZ supplies no Telnet or SSH negotiation. Unexpected link loss fails the macro, even if CPZ later reconnects. |

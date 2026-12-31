@@ -21,6 +21,7 @@ class CommandRunRequest:
     path: Path | None = None
     display_name: str = "Untitled"
     ttl_snapshot_dir: Path | None = None
+    ttl_raw_eol: bool = False
 
     @property
     def script(self) -> str | TtlDraft:

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QToolTip
 from ComPort_Zone.command_editor import CommandFileEditorDialog
 from ComPort_Zone.command_editor_core import CommandEditorSources
 from ComPort_Zone.command_file_service import TTL_SAVE_FILTER, CommandFileService, TtlDraft
+from ComPort_Zone.command_run_targets import CommandRunTargetService
 from ComPort_Zone.models import QuickCommand
 from ComPort_Zone.themes import COMPORT_DARK, COMPORT_LIGHT
 
@@ -127,6 +128,58 @@ class TtlEditorTests(unittest.TestCase):
         self.assertFalse(dialog.is_ttl)
         self.assertFalse(dialog.language_combo.isHidden())
         self.assertTrue(dialog.working_folder_button.isHidden())
+
+    def test_script_line_endings_checkbox_is_per_ttl_tab_and_available_in_overflow(self):
+        service = CommandRunTargetService(targets_supplier=lambda: [(1, "COM12")], run_callback=self.run)
+        dialog = CommandFileEditorDialog(sources=CommandEditorSources(), run_target_service=service)
+        self.addCleanup(dialog.deleteLater)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+        dialog.setMinimumSize(150, 150)
+        dialog.resize(1000, 480)
+        dialog.show()
+        self.addCleanup(dialog.hide)
+        self.qt.processEvents()
+        check = dialog.ttl_raw_eol
+        self.assertTrue(check.isHidden())
+        dialog.language_combo.setCurrentText("TTL")
+        self.qt.processEvents()
+        self.assertTrue(check.isVisible())
+        self.assertFalse(check.isChecked())
+        self.assertEqual(check.text(), "Use script line endings")
+        for detail in ("default", "sendln", "#13", "CR", "None", "sendbinary"):
+            self.assertIn(detail, check.toolTip())
+        check.click()
+        self.assertFalse(dialog.is_dirty())
+        dialog.setPlainText("sendln 'Q'")
+        dialog.run_button.click()
+        request, target = self.run.call_args.args
+        self.assertEqual(target, 1)
+        self.assertIsInstance(request.script, TtlDraft)
+        self.assertTrue(request.ttl_raw_eol)
+        self.assertTrue(dialog._save_to(self.macro))
+        self.assertTrue(dialog.run_request().ttl_raw_eol)
+        self.assertEqual(dialog.run_request().script, "sendln 'Q'")
+        second = CommandFileEditorDialog(sources=CommandEditorSources(), path=self.macro, run_target_service=service)
+        self.addCleanup(second.deleteLater)
+        self.assertFalse(second.run_request().ttl_raw_eol)
+        dialog.resize(300, 480)
+        for _ in range(4):
+            self.qt.processEvents()
+        self.assertTrue(check.isHidden())
+        dialog._build_command_overflow_menu()
+        menu = dialog._command_overflow_menu
+        action = next(item for item in menu.actions() if item.text() == check.text())
+        self.assertTrue(action.isChecked())
+        self.assertTrue(menu.toolTipsVisible())
+        self.assertEqual(action.toolTip(), check.toolTip())
+        action.trigger()
+        self.assertFalse(dialog.run_request().ttl_raw_eol)
+        self.assertFalse(dialog.is_dirty())
+        check.setChecked(True)
+        dialog.new_file()
+        self.assertFalse(dialog.run_request().ttl_raw_eol)
+        dialog._build_command_overflow_menu()
+        self.assertNotIn(check.text(), [item.text() for item in menu.actions()])
 
     def test_failed_save_as_keeps_draft_mode_folder_and_text(self):
         dialog = CommandFileEditorDialog(

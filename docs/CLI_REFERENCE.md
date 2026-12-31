@@ -314,6 +314,18 @@ CPZ parameter substitution is unavailable for TTL. For a local test, start
 comport-zone run resources/echo.ttl --host 127.0.0.1 --tcp-port 5025 --non-interactive
 ```
 
+By default, `sendln` and a final CR in text follow the session's
+`--line-ending`. With `none`, the macro keeps its CR. Use `--ttl-raw-eol`
+to preserve the macro's exact bytes for one run, including a final `#13`.
+This flag works with `run`, `files run` and REPL `/run` for TTL only.
+Explicit LF, CRLF and `sendbinary` are unchanged in either mode.
+See [TTL line endings](TERA_TERM.md#line-endings) for byte examples.
+
+```powershell
+comport-zone run probe.ttl --port COM3 --line-ending CRLF
+comport-zone run probe.ttl --port COM3 --ttl-raw-eol
+```
+
 #### CPZ scripts
 
 Execute a command file against an endpoint:

@@ -324,6 +324,14 @@ def _support(name: str) -> tuple[Support, str]:
         return Support.PARTIAL, _LIMITS[name]
     if name.startswith("param"):
         note = "The native engine receives the macro path as the first argument. CPZ supplies no additional arguments."
+    elif name in ("sendln", "send", "sendtext"):
+        note = (
+            "By default, sendln and a final CR (#13) in text use the session line ending. "
+            "Select Use script line endings or pass --ttl-raw-eol to keep CR. "
+            "A session set to None also keeps CR. Explicit LF and CRLF stay unchanged."
+        )
+    elif name == "sendbinary":
+        note = "Sends bytes exactly as supplied, regardless of the session line ending or editor checkbox."
     elif name in COMMUNICATION:
         note = "Uses the selected CPZ session. Macros can run on serial, raw TCP or UDP connections."
     else:

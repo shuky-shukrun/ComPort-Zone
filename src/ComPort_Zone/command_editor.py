@@ -1408,6 +1408,17 @@ class CommandFileEditorDialog(QDialog):
             self.run_target_combo.setMinimumWidth(110)
             self.run_target_combo.setMaximumWidth(210)
             self.run_target_combo.setToolTip("Run target terminal")
+            self.ttl_raw_eol = QCheckBox("Use script line endings", bar)
+            self.ttl_raw_eol.setVisible(self.is_ttl)
+            self.ttl_raw_eol.setToolTip(
+                "<b>Unchecked (default)</b> — Match manual commands.<br>"
+                "On a CRLF terminal, <code>sendln</code> sends CRLF.<br>"
+                "<b>Checked</b> — Keep the script’s exact bytes.<br>"
+                "In this mode, <code>sendln</code> always sends CR.<br><br>"
+                "This also applies to a final CR (<code>#13</code>) in text.<br>"
+                "If the terminal uses <b>None</b>, both modes keep CR.<br>"
+                "LF, CRLF and <code>sendbinary</code> stay unchanged."
+            )
             self.run_button = QPushButton("Run", bar)
             self.run_button.setObjectName("editorRunButton")
             self.run_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1416,6 +1427,7 @@ class CommandFileEditorDialog(QDialog):
             self.send_to_target_button = self.run_button  # back-compat alias
             layout.addWidget(self._send_label)
             layout.addWidget(self.run_target_combo)
+            layout.addWidget(self.ttl_raw_eol)
             layout.addWidget(self.command_overflow_button)
             layout.addWidget(self.run_button)
         elif self.font_change_callback and not self.embedded:
@@ -1473,20 +1485,18 @@ class CommandFileEditorDialog(QDialog):
             self.stateChanged.emit()
 
     def _relayout_command_bar(self) -> None:
-        """Fold the secondary controls into the ⋯ menu as the bar narrows, keeping
-        only the Run button (Warn toggle first, then Wrap, then the send-to target)."""
+        """Fold secondary controls into ⋯ as the bar narrows, keeping Run visible."""
         if not hasattr(self, "command_overflow_button"):
             return
+        groups = [[self.warn_unknown], [self.wrap_toggle]]
+        fixed = []
         if self._show_run_bar:
             fixed = [self.run_button]
-            groups = [
-                [self.warn_unknown],
-                [self.wrap_toggle],
-                [self._send_label, self.run_target_combo],
-            ]
-        else:
-            fixed = []
-            groups = [[self.warn_unknown], [self.wrap_toggle]]
+            if self.is_ttl:
+                groups.append([self.ttl_raw_eol])
+            else:
+                self.ttl_raw_eol.hide()
+            groups.append([self._send_label, self.run_target_combo])
         collapsed = fit_overflow_groups(self._command_bar, fixed, groups, self.command_overflow_button)
         self._overflow_collapsed = {widget for group in collapsed for widget in group}
 
@@ -1494,6 +1504,8 @@ class CommandFileEditorDialog(QDialog):
         menu = self._command_overflow_menu
         menu.clear()
         collapsed = self._overflow_collapsed
+        show_eol = self._show_run_bar and self.ttl_raw_eol in collapsed
+        menu.setToolTipsVisible(show_eol)
         if self.warn_unknown in collapsed:
             action = menu.addAction("Warn unknown commands")
             action.setCheckable(True)
@@ -1504,6 +1516,12 @@ class CommandFileEditorDialog(QDialog):
             action.setCheckable(True)
             action.setChecked(self.wrap_toggle.isChecked())
             action.triggered.connect(lambda _checked=False: self.wrap_toggle.click())
+        if show_eol:
+            action = menu.addAction(self.ttl_raw_eol.text())
+            action.setCheckable(True)
+            action.setChecked(self.ttl_raw_eol.isChecked())
+            action.setToolTip(self.ttl_raw_eol.toolTip())
+            action.toggled.connect(self.ttl_raw_eol.setChecked)
         if self._show_run_bar and self.run_target_combo in collapsed:
             if not menu.isEmpty():
                 menu.addSeparator()
@@ -1813,7 +1831,10 @@ class CommandFileEditorDialog(QDialog):
         directory = None
         if self.is_ttl and (self.path is None or self._dirty):
             directory = self.path.parent if self.path else self.ttl_working_dir
-        return CommandRunRequest(self.text(), self.path, self.display_name(), ttl_snapshot_dir=directory)
+        return CommandRunRequest(
+            self.text(), self.path, self.display_name(), ttl_snapshot_dir=directory,
+            ttl_raw_eol=self.is_ttl and self._show_run_bar and self.ttl_raw_eol.isChecked(),
+        )
 
     def send_to_selected_target(self) -> None:
         if not self.run_target_service:
@@ -2013,6 +2034,11 @@ class CommandFileEditorDialog(QDialog):
             self.editor.ttl_completion_callback = self._refresh_ttl_completions if ttl else None
         self.path = path
         self.is_ttl = ttl
+        if self._show_run_bar:
+            # Opening a different document resets the override. Save As keeps it.
+            if text is not None:
+                self.ttl_raw_eol.setChecked(False)
+            self._relayout_command_bar()
         with QSignalBlocker(self.language_combo):
             self.language_combo.setCurrentIndex(int(ttl))
         self._update_draft_controls()

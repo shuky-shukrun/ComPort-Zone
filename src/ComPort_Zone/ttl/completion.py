@@ -12,10 +12,10 @@ from .validation import TtlAnalysis
 
 # The popup displays these hints separately. Accepting a row inserts just the name.
 COMMAND_HINTS = {
-    "send": "Send data without a line ending",
-    "sendln": "Send data followed by CR",
+    "send": "Send data without adding a line ending",
+    "sendln": "Append the session line ending (CR in script mode)",
     "sendbinary": "Send raw bytes",
-    "sendtext": "Send text",
+    "sendtext": "Send text without adding a line ending",
     "sendbreak": "Send a serial break",
     "wait": "Wait for one of up to 10 strings",
     "waitln": "Wait for a matching line",

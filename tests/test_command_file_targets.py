@@ -24,6 +24,7 @@ class FakeSession:
         self.tab_title = f"COM{session_id}"
         self.serial_client = FakeSerialClient(connected)
         self.started: list[tuple[str, str, Path | None]] = []
+        self.ttl_raw_eol = False
         self.run_result = run_result
 
     def connection_status_text(self) -> str:
@@ -37,7 +38,9 @@ class FakeSession:
         text: str,
         source_label: str = "Editor buffer",
         source_path: Path | None = None,
+        ttl_raw_eol: bool = False,
     ) -> bool | None:
+        self.ttl_raw_eol = ttl_raw_eol
         self.started.append((text, source_label, source_path))
         return self.run_result
 
@@ -182,8 +185,17 @@ class CommandFileRunCoordinatorTests(unittest.TestCase):
         self.assertTrue(coordinator.target_service.run(CommandRunRequest("SEND *RST"), 5))
 
         self.assertEqual(session.started, [("SEND *RST", "Untitled", None)])
+        self.assertFalse(session.ttl_raw_eol)
         self.assertEqual(statuses, ["Running Untitled in COM5."])
         self.assertEqual(focused_session_ids, [5])
+
+    def test_script_line_endings_apply_only_to_the_requested_run(self) -> None:
+        session = FakeSession()
+        coordinator = self.make_coordinator(sessions=[session], editors=[], current_editor=None, statuses=[])
+        for raw in (True, False):
+            request = CommandRunRequest("sendln 'Q'", Path("probe.ttl"), ttl_raw_eol=raw)
+            self.assertTrue(coordinator.target_service.run(request, session.session_id))
+            self.assertEqual(session.ttl_raw_eol, raw)
 
     def test_run_request_does_not_focus_when_start_is_cancelled(self) -> None:
         session = FakeSession(11, run_result=False)

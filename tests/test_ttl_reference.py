@@ -48,6 +48,14 @@ class TtlReferenceTests(unittest.TestCase):
         for name in ("sendln", "pause", "if", "result", "strcompare", "and"):
             self.assertEqual(search_reference(name)[0].support, Support.SUPPORTED)
 
+    def test_line_ending_notes_cover_session_default_and_script_override(self):
+        for word in ("sendln", "send", "sendtext"):
+            entry = search_reference(word)[0]
+            self.assertIn("session line ending", entry.note)
+            self.assertIn("--ttl-raw-eol", entry.note)
+        self.assertIn("session line ending", search_reference("sendln")[0].description)
+        self.assertIn("exactly", search_reference("sendbinary")[0].note)
+
     def test_case_insensitive_multi_term_search_and_filters(self):
         matches = search_reference("  SeNd  ")
         self.assertEqual(matches[0].name, "send")

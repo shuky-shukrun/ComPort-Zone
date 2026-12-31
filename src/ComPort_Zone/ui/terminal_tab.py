@@ -1447,12 +1447,14 @@ class TerminalSessionWidget(QWidget):
     def run_script_text(
         self, script_text: str | TtlDraft | None, *,
         source_label: str = "Editor buffer", source_path: Path | None = None,
+        ttl_raw_eol: bool = False,
     ) -> bool:
         try:
             result = self.controller.run_script_text(
                 script_text,
                 source_label=source_label,
                 source_path=source_path,
+                ttl_raw_eol=ttl_raw_eol,
                 collect_parameter_values=self._collect_parameter_values,
                 parameter_prompt=self.parameter_prompt_bridge.prompt,
                 set_last_script_path=lambda path: setattr(self.host.settings, "last_script_path", str(path)),

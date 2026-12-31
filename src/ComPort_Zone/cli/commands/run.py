@@ -42,6 +42,12 @@ _FAILURE_TO_EXIT: dict[str, ExitCode] = {
     FAILURE_INTERRUPTED: ExitCode.INTERRUPTED,
 }
 
+ttl_raw_eol_option = click.option(
+    "--ttl-raw-eol",
+    is_flag=True,
+    help="Keep script line endings for .ttl macros. By default sendln and final text CR use the session line ending.",
+)
+
 
 def _parse_param_flag(raw: str) -> tuple[str, str]:
     """Parse a single ``KEY=VALUE`` flag into a pair."""
@@ -187,6 +193,7 @@ def execute_run(
     stop_on_expect_fail: bool,
     expect_timeout_ms: int,
     endpoint_flag_values: dict[str, Any],
+    ttl_raw_eol: bool = False,
 ) -> None:
     """Shared endpoint, output and cleanup for run and files run."""
     output: CliOutput = ctx.obj["output"]
@@ -195,6 +202,8 @@ def execute_run(
         if param_specs:
             raise click.UsageError("--param is for CPZ command files only.")
     else:
+        if ttl_raw_eol:
+            raise click.UsageError("--ttl-raw-eol is for .ttl macros only.")
         prepared = _prepare_batch(ctx, file_path, param_specs, non_interactive)
         if prepared is None:
             return
@@ -276,7 +285,7 @@ def execute_run(
             try:
                 status = run_macro(
                     file_path, transport, endpoint.profile,
-                    on_event=on_macro_event, non_interactive=non_interactive,
+                    on_event=on_macro_event, non_interactive=non_interactive, raw_eol=ttl_raw_eol,
                 )
             except KeyboardInterrupt:
                 on_event("error", {"message": "Tera Term macro interrupted."})
@@ -360,6 +369,7 @@ def execute_run(
     metavar="MS",
     help="Default timeout applied to every EXPECT and CAPTURE step.",
 )
+@ttl_raw_eol_option
 @endpoint_flags
 @click.pass_context
 def run_command(
@@ -370,6 +380,7 @@ def run_command(
     log_path: Path | None,
     stop_on_expect_fail: bool,
     expect_timeout_ms: int,
+    ttl_raw_eol: bool,
     **endpoint_flag_values: Any,
 ) -> None:
     """Execute a CPZ command file or saved Tera Term (.ttl) macro."""
@@ -381,5 +392,6 @@ def run_command(
         log_path=log_path,
         stop_on_expect_fail=stop_on_expect_fail,
         expect_timeout_ms=expect_timeout_ms,
+        ttl_raw_eol=ttl_raw_eol,
         endpoint_flag_values=endpoint_flag_values,
     )

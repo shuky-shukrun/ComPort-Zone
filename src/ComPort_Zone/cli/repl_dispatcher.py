@@ -206,6 +206,7 @@ class ReplDispatcher:
             "  /hex <bytes>                   send hex bytes",
             "  /quick <label-or-id>           send a saved Quick Command",
             "  /run <file> [--param K=V ...]  run a command file",
+            "  /run <file.ttl> [--ttl-raw-eol]  run a macro, optionally keeping script line endings",
             "  /log start <path> | /log stop  mirror RX/TX to a file",
             "  /timestamps on|off             toggle timestamp prefix on RX lines",
             "  /clear                         print a separator line",
@@ -450,7 +451,7 @@ class ReplDispatcher:
 
     def _cmd_run(self, args: list[str]) -> None:
         if not args:
-            self.state.output.error("Usage: /run <file> [--param K=V ...]")
+            self.state.output.error("Usage: /run <file> [--param K=V ...] or /run <file.ttl> [--ttl-raw-eol]")
             return
         path = Path(args[0])
         if not path.is_file():
@@ -461,9 +462,17 @@ class ReplDispatcher:
             return
 
         params: dict[str, str] = {}
+        ttl_raw_eol = False
         idx = 1
         while idx < len(args):
             token = args[idx]
+            if token == "--ttl-raw-eol":
+                if not is_ttl(path):
+                    self.state.output.error("/run: --ttl-raw-eol is for .ttl macros only.")
+                    return
+                ttl_raw_eol = True
+                idx += 1
+                continue
             if token == "--param" and idx + 1 < len(args):
                 key, _, value = args[idx + 1].partition("=")
                 if key:
@@ -484,7 +493,9 @@ class ReplDispatcher:
                     self.state.output.event("tx", display=event.message)
 
             try:
-                status = run_macro(path, self.state.transport, self.state.profile, on_event=show_tx)
+                status = run_macro(
+                    path, self.state.transport, self.state.profile, on_event=show_tx, raw_eol=ttl_raw_eol,
+                )
             except KeyboardInterrupt:
                 self.state.output.error("/run interrupted.")
             except (RuntimeError, OSError, ValueError) as exc:

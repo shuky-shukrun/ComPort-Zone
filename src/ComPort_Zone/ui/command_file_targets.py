@@ -32,6 +32,7 @@ class TerminalSessionLike(Protocol):
         text: str | TtlDraft,
         source_label: str = "Editor buffer",
         source_path: Path | None = None,
+        ttl_raw_eol: bool = False,
     ) -> bool | None:
         ...
 
@@ -136,6 +137,7 @@ class CommandFileRunCoordinator:
             request.script,
             source_label=request.source_label,
             source_path=request.path,
+            ttl_raw_eol=request.ttl_raw_eol,
         )
         if started is False:
             return False

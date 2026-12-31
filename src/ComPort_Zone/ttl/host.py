@@ -75,12 +75,20 @@ class MacroHost:
     def __init__(
         self, transport: TransportAdapter, profile: Profile, directory: Path,
         on_event: Callable[[SerialEvent], None] | None = None,
+        *, raw_eol: bool = False,
     ) -> None:
         self.transport = transport
         # The live profile may contain speed or signal changes made since
         # the session was opened, including changes by an earlier macro.
         active = getattr(transport, "active_profile", None) if transport.is_connected else None
         self.profile = deepcopy(active or profile)
+        if raw_eol:
+            self.line_ending, self.ending_source = "CR", "script"
+        elif self.profile.line_ending in ("CR", "LF", "CRLF"):
+            self.line_ending, self.ending_source = self.profile.line_ending, "session"
+        else:
+            # A session with no terminator must not turn sendln into send.
+            self.line_ending, self.ending_source = "CR", "script, session set to None"
         self.directory = directory
         self.on_event = on_event
         self.rx = ReceiveBuffer()
@@ -90,6 +98,10 @@ class MacroHost:
         self.log_paused = False
         self.connected = transport.is_connected
         self.events = transport.subscribe_monitor()
+
+    def announce_line_ending(self) -> None:
+        message = f"TTL line ending: {self.line_ending} ({self.ending_source})"
+        self.transport.emit_event(SerialEvent("status", message))
 
     def notify_pause(self, paused: bool) -> None:
         state = "paused" if paused else "resumed"
@@ -170,10 +182,10 @@ class MacroHost:
             raise MacroError("Cannot send while the selected session is disconnected.")
         if not data:
             return
-        # Keep the native bytes, including sendln's CR, independent of the
-        # manual command bar's line ending. Use the text echo where lossless.
+        # Only rewrite a trailing CR on lossless text. DDE sends identical
+        # frames for sendln and send ending in #13. LF and CRLF pass through.
         text = None
-        if not binary and not any(b < 32 and b not in (10, 13) for b in data):
+        if not binary and not any(b < 32 and b not in (9, 10, 13) for b in data):
             try:
                 text = data.decode("utf-8")
             except UnicodeDecodeError:
@@ -181,7 +193,7 @@ class MacroHost:
         if text is None:
             future = self.transport.send_bytes(data, source="ttl")
         else:
-            ending = "CR" if text.endswith("\r") else "None"
+            ending = self.line_ending if text.endswith("\r") else "None"
             future = self.transport.send_text(text.removesuffix("\r"), ending, source="ttl")
         try:
             result = future.result(timeout=0.85)  # native XTYP_EXECUTE times out at 1s

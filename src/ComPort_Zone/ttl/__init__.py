@@ -73,7 +73,7 @@ def run_macro(
     path: Path, transport: TransportAdapter, profile: Profile, *,
     stop: Event | None = None, pause: Event | None = None,
     on_event: Callable[[SerialEvent], None] | None = None,
-    non_interactive: bool = False,
+    non_interactive: bool = False, raw_eol: bool = False,
 ) -> int:
     """Run synchronously on a dedicated GUI worker or the CLI thread."""
     path = path.absolute()
@@ -88,8 +88,9 @@ def run_macro(
             if stop.is_set():
                 return 0
     try:
-        host = MacroHost(transport, profile, path.parent, on_event)
+        host = MacroHost(transport, profile, path.parent, on_event, raw_eol=raw_eol)
         try:
+            host.announce_line_ending()
             return DdeServer(host, stop, pause or Event(), non_interactive).run(exe, path)
         finally:
             host.close()
@@ -139,7 +140,7 @@ class MacroRunner:
             pause_reason="user" if paused else "", can_resume=paused and not self._stop.is_set(),
         )
 
-    def start(self, path: Path | TtlDraft, profile: Profile) -> None:
+    def start(self, path: Path | TtlDraft, profile: Profile, *, raw_eol: bool = False) -> None:
         if self.is_running:
             raise MacroError("A Tera Term macro is already running.")
         resources = ExitStack()
@@ -153,7 +154,7 @@ class MacroRunner:
             self._stop.clear()
             self._pause.clear()
             self._thread = Thread(
-                target=self._run, args=(path, profile, label, resources), name="ttl-macro", daemon=True,
+                target=self._run, args=(path, profile, label, resources, raw_eol), name="ttl-macro", daemon=True,
             )
             self._thread.start()
         except BaseException:
@@ -161,11 +162,11 @@ class MacroRunner:
             resources.close()
             raise
 
-    def _run(self, path: Path, profile: Profile, label: str, resources: ExitStack) -> None:
+    def _run(self, path: Path, profile: Profile, label: str, resources: ExitStack, raw_eol: bool) -> None:
         try:
             with resources:
                 self.transport.emit_event(SerialEvent("status", f"Running Tera Term macro: {label}"))
-                code = run_macro(path, self.transport, profile, stop=self._stop, pause=self._pause)
+                code = run_macro(path, self.transport, profile, stop=self._stop, pause=self._pause, raw_eol=raw_eol)
             if self._stop.is_set():
                 message = "Tera Term macro stopped."
             elif code:

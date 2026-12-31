@@ -2097,7 +2097,7 @@ class AppSessionTests(unittest.TestCase):
             fake_connect_client(session.serial_client)
             session._update_connection_ui(True)
             started: list[tuple[str, object, object]] = []
-            session.run_script_text = lambda text, source_label="Editor buffer", source_path=None: (
+            session.run_script_text = lambda text, source_label="Editor buffer", source_path=None, ttl_raw_eol=False: (
                 started.append((text, source_label, source_path)) or True
             )
             editor = window.add_command_file_tab()
@@ -2455,7 +2455,7 @@ class AppSessionTests(unittest.TestCase):
             session.profile.port = "COM88"
             fake_connect_client(session.serial_client)
             started: list[tuple[str, object, object]] = []
-            session.run_script_text = lambda text, source_label="Editor buffer", source_path=None: (
+            session.run_script_text = lambda text, source_label="Editor buffer", source_path=None, ttl_raw_eol=False: (
                 started.append((text, source_label, source_path)) or True
             )
             editor = window.add_command_file_tab()

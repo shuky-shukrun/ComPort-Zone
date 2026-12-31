@@ -277,6 +277,7 @@ class TerminalSessionController:
         *,
         source_label: str = "Editor buffer",
         source_path: Path | None = None,
+        ttl_raw_eol: bool = False,
         collect_parameter_values: ParameterCollector,
         parameter_prompt: ParameterPrompt,
         set_last_script_path: Callable[[Path], None],
@@ -291,7 +292,7 @@ class TerminalSessionController:
         if isinstance(script_text, TtlDraft):
             if not script_text.text.strip():
                 return ScriptRunResult(started=False, empty=True)
-            self.macro_runner.start(script_text, self.profile)
+            self.macro_runner.start(script_text, self.profile, raw_eol=ttl_raw_eol)
             return ScriptRunResult(True, f"Running Tera Term draft: {source_label}")
         if source_path is not None and is_ttl(source_path):
             if not source_path.is_file():
@@ -299,7 +300,7 @@ class TerminalSessionController:
             if script_text is not None and script_text != CommandFileService().load_text(source_path):
                 raise MacroError("Save or reload the Tera Term macro before running it.")
             set_last_script_path(source_path.parent)
-            self.macro_runner.start(source_path, self.profile)
+            self.macro_runner.start(source_path, self.profile, raw_eol=ttl_raw_eol)
             return ScriptRunResult(True, f"Running Tera Term macro: {source_label}")
         if not script_text or not script_text.strip():
             return ScriptRunResult(started=False, empty=True)

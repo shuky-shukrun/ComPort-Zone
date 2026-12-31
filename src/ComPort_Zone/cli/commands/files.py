@@ -29,7 +29,7 @@ from ..config_resolver import load_app_settings, save_app_settings
 from ..exit_codes import ExitCode
 from ..options import endpoint_flags
 from ..output import CliOutput
-from .run import execute_run
+from .run import execute_run, ttl_raw_eol_option
 
 
 def _file_to_row(quick_file: QuickFile) -> dict[str, Any]:
@@ -118,6 +118,7 @@ def files_list(ctx: click.Context) -> None:
     show_default=True,
     metavar="MS",
 )
+@ttl_raw_eol_option
 @endpoint_flags
 @click.pass_context
 def files_run(
@@ -128,6 +129,7 @@ def files_run(
     log_path: Path | None,
     stop_on_expect_fail: bool,
     expect_timeout_ms: int,
+    ttl_raw_eol: bool,
     **endpoint_flag_values: Any,
 ) -> None:
     """Run a Quick File by label/id, falling back to a path on disk."""
@@ -140,6 +142,7 @@ def files_run(
         log_path=log_path,
         stop_on_expect_fail=stop_on_expect_fail,
         expect_timeout_ms=expect_timeout_ms,
+        ttl_raw_eol=ttl_raw_eol,
         endpoint_flag_values=endpoint_flag_values,
     )
 

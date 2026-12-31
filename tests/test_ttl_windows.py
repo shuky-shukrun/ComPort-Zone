@@ -66,18 +66,38 @@ class NativeMacroTests(unittest.TestCase):
         self.path.write_text(text, encoding="utf-8-sig")
         return self.path
 
-    def execute(self, text):
+    def execute(self, text, *, raw_eol=False):
         stop = threading.Event()
         watchdog = threading.Timer(8, stop.set)
         watchdog.start()
         try:
             result = run_macro(
-                self.script(text), self.fake, self.profile, stop=stop, non_interactive=True
+                self.script(text), self.fake, self.profile, stop=stop, non_interactive=True, raw_eol=raw_eol,
             )
             self.assertFalse(stop.is_set(), "macro hung")
             return result
         finally:
             watchdog.cancel()
+
+    def test_real_macro_line_endings_and_crlf_only_device(self):
+        query = b"SYST:ERR?\r\n"
+        self.fake._raw.set_responder(lambda data: b'0,"No error"\r\n' if data == query else None)
+        self.assertEqual(self.execute("""
+timeout = 2
+sendln 'SYST:ERR?'
+waitln '0,"No error"'
+if result <> 1 setexitcode 11
+sendln
+send 'Q' #13
+sendtext 'T' #13
+send 'Q' #10
+send 'Q' #13#10
+sendbinary 'Q' 13
+end
+"""), 0)
+        self.assertEqual(self.fake._raw.writes, [query, b"\r\n", b"Q\r\n", b"T\r\n", b"Q\n", b"Q\r\n", b"Q\r"])
+        self.assertEqual(self.execute("sendln 'Q'\nsend 'T' #13\nend", raw_eol=True), 0)
+        self.assertEqual(self.fake._raw.writes[-2:], [b"Q\r", b"T\r"])
 
     def test_sync_regex_lines_timeout_flush_include_and_binary_log(self):
         (self.root / "nested.ttl").write_text("send 'INCLUDED'\n", encoding="ascii")
@@ -129,7 +149,7 @@ end
 """)
         self.assertEqual(result, 0)
         self.assertEqual(self.fake._raw.writes, [
-            b"PING\r", b"\0\1\xff\r\n\0", b"INCLUDED", "héllo".encode(), "héllo".encode(),
+            b"PING\r\n", b"\0\1\xff\r\n\0", b"INCLUDED", "héllo".encode(), "héllo".encode(),
         ])
         self.assertEqual(
             (self.root / "capture.bin").read_bytes(), b"\0\1\xffPONG\r\nvalue=42\r\nline two\r\nstalemark"
@@ -326,7 +346,8 @@ end
         harness.run("/connect")
         self.script("sendln '{{literal}}'\nend")
         harness.run(f'/run "{self.path}"')
-        self.assertEqual(harness.transport._raw.writes, [b"{{literal}}\r"])
+        harness.run(f'/run "{self.path}" --ttl-raw-eol')
+        self.assertEqual(harness.transport._raw.writes, [b"{{literal}}\r\n", b"{{literal}}\r"])
         self.assertIn("finished", harness.stdout.getvalue())
         self.assertTrue(harness.transport.is_connected)
 
@@ -344,7 +365,10 @@ end
         cli = [sys.executable, "-m", "ComPort_Zone", "--config", str(self.root / "settings.json"), "--json"]
         subprocess.run(cli + ["files", "add", "--label", "probe", "--path", str(self.path)],
                        capture_output=True, check=True, timeout=10)
-        for command in (["run", str(self.path)], ["files", "run", "probe"]):
+        for command, ending in (
+            (["run", str(self.path), "--line-ending", "LF"], b"\n"),
+            (["files", "run", "probe", "--ttl-raw-eol"], b"\r"),
+        ):
             with self.subTest(command=command), socket.socket() as listener:
                 listener.bind(("127.0.0.1", 0))
                 listener.listen()
@@ -360,7 +384,7 @@ end
                             conn.settimeout(6)
                             wait_for_readable(conn)
                             with conn.makefile("rb") as stream:
-                                self.assertEqual(stream.read(5), b"PING\r")
+                                self.assertEqual(stream.read(5), b"PING" + ending)
                                 conn.sendall(b"PO")
                                 time.sleep(0.06)
                                 conn.sendall(b"NG\r\n")
@@ -371,6 +395,9 @@ end
                             proc.kill()
                 self.assertEqual(proc.returncode, 0, err)
                 events = [json.loads(line) for line in out.splitlines()]
+                source = "LF (session)" if ending == b"\n" else "CR (script)"
+                self.assertIn(f"TTL line ending: {source}", [e["message"] for e in events if e["type"] == "status"])
+                self.assertIn(f"TTL line ending: {source}", log.read_text())
                 self.assertEqual([e["display"] for e in events if e["type"] == "tx"], ["PING", "HEX 00 01 FF"])
                 self.assertEqual("".join(e["data"] for e in events if e["type"] == "rx"), "PONG\r\n")
                 self.assertIn("TX> PING", log.read_text())
@@ -380,7 +407,7 @@ end
         qt = QApplication.instance() or QApplication([])
         self.script("send 'ON DISK'")
         original = self.path.read_bytes()
-        (self.root / "nested.ttl").write_text("send 'INCLUDED'", encoding="ascii")
+        (self.root / "nested.ttl").write_text("sendln 'INCLUDED'", encoding="ascii")
         with patch.object(app, "default_config_path", return_value=self.root / "settings.json"), \
                 patch.object(app.MainWindow, "confirm_close_command_file_tab", return_value=True), \
                 patch("PySide6.QtWidgets.QMessageBox.critical", side_effect=AssertionError), \
@@ -409,7 +436,7 @@ end
                     editor.run_button.click()
                     self.assertIs(window.current_session(), session)
                     wait_for_readable(conn)
-                    self.assertEqual(conn.recv(64), b"INCLUDED")
+                    self.assertEqual(conn.recv(64), b"INCLUDED\r\n")
                     self.assertEqual(len(list(self.root.glob("cpz-*.ttl"))), 1)
                     self.assertTrue(editor.is_dirty())
                     self.assertIsNone(editor.path)
@@ -422,11 +449,12 @@ end
 
                     modified = window.add_command_file_tab(path=self.path)
                     modified.setPlainText("include 'nested.ttl'\nwait 'forever'")
+                    modified.ttl_raw_eol.setChecked(True)
                     menu = QMenu(window)
                     window.populate_run_editor_menu(menu, modified)
                     menu.actions()[0].trigger()
                     wait_for_readable(conn)
-                    self.assertEqual(conn.recv(64), b"INCLUDED")
+                    self.assertEqual(conn.recv(64), b"INCLUDED\r")
                     self.assertTrue(modified.is_dirty())
                     self.assertEqual(len(list(self.root.glob("cpz-*.ttl"))), 1)
                     session.stop_script()
@@ -458,6 +486,7 @@ end
                 with conn:
                     conn.settimeout(4)
                     editor = window.add_command_file_tab(path=self.path)
+                    editor.ttl_raw_eol.setChecked(True)
                     editor.send_to_selected_target()
                     self.assertIs(window.current_session(), session)
                     wait_for_readable(conn)
@@ -477,12 +506,15 @@ end
                     self.assertTrue(session.transport.is_connected)
                     wait_for(lambda: "macro stopped" in session.command_input.toPlainText(), qt=qt)
                     transcript = session.command_input.toPlainText()
-                    for expected in ("READY", "go", "DONE", "macro resumed"):
+                    for expected in ("READY", "go", "DONE", "macro resumed", "TTL line ending: CR (script)"):
                         self.assertIn(expected, transcript)
                     window.settings.quick_files = [QuickFile(id="test", label="Test", path=str(self.path))]
                     window.run_quick_file_id("test")
                     wait_for_readable(conn)
                     self.assertEqual(conn.recv(64), b"READY")
+                    conn.sendall(b"go")
+                    wait_for_readable(conn)
+                    self.assertEqual(conn.recv(64), b"DONE\r\n")
                     session.stop_script()
             finally:
                 window.close()
