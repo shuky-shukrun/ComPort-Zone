@@ -58,6 +58,10 @@ jobs:
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup_dev.ps1 -WithBuild -SkipTests -NoPipUpgrade
 
+      - name: Install verified Tera Term runtime for native tests
+        shell: pwsh
+        run: .\scripts\install_ttl_runtime.ps1
+
       - name: Run unit tests
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run_tests.ps1
