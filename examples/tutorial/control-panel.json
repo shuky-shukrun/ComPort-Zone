@@ -3,7 +3,7 @@
   "control_panels": [{
     "id": "tutorial-bench",
     "name": "Tutorial Bench",
-    "description": "Use only with tools/media/demo_device.py on localhost TCP 5025.",
+    "description": "Use only with tools/media/demo_device.py --port 5026 on localhost TCP 5026.",
     "columns": 4,
     "rows": 3,
     "favorite": true,

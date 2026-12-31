@@ -111,7 +111,10 @@ def build_pdf():
         if node.tag in {"h2", "h3"}:
             if node.tag == "h2" and re.match(r"\d+\.", plain(node)):
                 story.append(PageBreak())
-            if node.tag == "h3" and plain(node) in {"Build a small script", "Read measurements", "USB instruments with NI-VISA"}:
+            if node.tag == "h3" and plain(node) in {
+                "Build a small script", "Read measurements", "USB instruments with NI-VISA",
+                "Run a Tera Term macro",
+            }:
                 story.append(PageBreak())
             heading = Paragraph(inline(node), styles["GuideH2" if node.tag == "h2" else "GuideH3"])
             if node.tag == "h2":

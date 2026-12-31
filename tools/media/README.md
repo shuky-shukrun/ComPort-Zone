@@ -1,6 +1,6 @@
 # Manual and tutorial production
 
-The English manual and tutorial describe ComPort Zone 1.0.0. The manual's source
+The English manual and tutorial describe ComPort Zone 1.1.0. The manual's source
 is [docs/USER_MANUAL.md](../../docs/USER_MANUAL.md); the video script, chapters,
 action narration and voice settings live in [storyboard.json](storyboard.json).
 The matching mouse/keyboard choreography lives in [walkthrough.py](walkthrough.py).
@@ -42,7 +42,7 @@ Use `--video always` for a new cut, including a screenshot-only refresh. Runtime
 timestamps in newly captured images do not force perpetual later rebuilds.
 
 The tutorial records real Qt widgets responding to mouse and keyboard events.
-PyVISA-sim provides the USB instrument. A local demo server handles TCP and UDP.
+PyVISA-sim provides the USB instrument. A local demo server handles TCP and UDP. The TTL chapter needs the pinned runtime from scripts/install_ttl_runtime.ps1.
 Recording requires no physical instrument or NI-VISA installation. The CLI segment runs actual PowerShell subprocesses in
 an isolated terminal frontend; output and exit codes come from the real CLI.
 
@@ -77,7 +77,7 @@ Poppler's `pdftoppm` (not needed merely to read the final PDF).
 
 ## Rebuild
 
-Run from the repository root. Keep TCP/UDP port 5025 free; the capture process
+Run from the repository root. Keep TCP/UDP port 5026 free; the capture process
 starts and stops its own tutorial server. If another tutorial server is running,
 stop that process first. Nothing connects to a physical COM port.
 
@@ -124,7 +124,7 @@ It verifies the identity reply and three successful script checks, then runs
 the documented CLI examples with a separate configuration file. Check
 `capture-validation.json` and `cli-validation.json` after rebuilding.
 For the interactive tutorial, inspect `live/rehearsal.json`, the rehearsal PNGs,
-and `live/recording.json`. All 52 steps must finish without errors. Recordings
+and `live/recording.json`. All 55 steps must finish without errors. Recordings
 show the workflow unfolding; avoid replacing interactions with screenshot cards.
 To diagnose a timing-sensitive interaction, run `walkthrough.py --check-step
 setpoint` (or another scene ID). It rehearses prerequisites quickly, then drives
@@ -181,11 +181,11 @@ python tools/media/check_docs.py --pdf docs/media/comport-zone-user-manual.pdf
 python tools/media/release_media.py package
 
 # Inspect artifacts/user-guide/publish/, its manifest and checksums first.
-python tools/media/release_media.py upload --tag v1.0.0
-python tools/media/release_media.py verify --tag v1.0.0
+python tools/media/release_media.py upload --tag v1.1.0
+python tools/media/release_media.py verify --tag v1.1.0
 ```
 
-Replace `v1.0.0` with the package's app version. Replacing an existing asset needs
+Replace `v1.1.0` with the package's app version. Replacing an existing asset needs
 explicit `--replace`; unchanged uploads are skipped when GitHub reports the
 matching hash. Upload verifies size and SHA-256, preserves installer/ZIP assets,
 and changes only its marked section in existing release notes. An immutable

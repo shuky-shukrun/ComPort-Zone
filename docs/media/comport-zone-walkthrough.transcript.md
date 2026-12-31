@@ -1,8 +1,8 @@
 # ComPort Zone hands-on tutorial transcript
 
-## Welcome to ComPort Zone 1.0
+## Welcome to ComPort Zone 1.1
 
-Welcome to ComPort Zone, version one point zero. We'll identify a USB instrument, build a repeatable test, and follow the measurements on a live control panel. Both instruments in this walkthrough are simulated.
+Welcome to ComPort Zone, version one point one. We'll identify a USB instrument, run a Tera Term macro, and follow measurements on a live control panel. Both instruments in this walkthrough are simulated.
 
 ## Open connection settings
 
@@ -22,7 +22,7 @@ Click Disconnect. If you unplug the device instead, the tab usually closes the c
 
 ## Choose the endpoint
 
-Choose TCP. Enter the local address shown here, and port fifty twenty five. Select carriage return plus line feed. For your own instrument, use its address and required line ending.
+Choose TCP. Enter the local address shown here, and port fifty twenty six. Select carriage return plus line feed. For your own instrument, use its address and required line ending.
 
 ## Make the connection
 
@@ -99,6 +99,18 @@ Click Resume and watch the remaining measurements arrive. The script handles the
 ## Read the result
 
 The final log reports five passing checks. Read the terminal output as well as the completion status. Together they show what was sent, what came back, and whether the script's conditions were satisfied.
+
+## Write a macro without saving
+
+To try a Tera Term macro, open a new command file and choose T T L. This draft asks our simulator for its identity. We allow two seconds for a line containing Demo. If the reply never arrives, the macro reports a failure.
+
+## Look up a command
+
+In Help, open the T T L Language Reference. Search for the command that sends a line. Each entry shows support in ComPort Zone, with notes on limitations. You can look up a command even when no device is connected.
+
+## Match the terminal and check the reply
+
+Leave Use script line endings unchecked to match the terminal. Here each line ends with carriage return and line feed. Check the target, then click Run. The terminal confirms the line ending, shows the identity reply, and reports that the macro finished.
 
 ## Work side by side
 

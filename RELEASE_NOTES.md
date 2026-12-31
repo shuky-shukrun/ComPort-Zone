@@ -1,3 +1,35 @@
+# ComPort Zone v1.1.0 Release Notes
+
+Release date: 2026-12-31
+
+Run Tera Term macros directly on your ComPort Zone terminal. Both Windows downloads include the macro runtime, so you can work offline without a separate Tera Term installation.
+
+## Try a macro
+
+1. Connect a serial, TCP or UDP terminal. Open a trusted `.ttl` file or choose **+ → New Command File** and switch **Language** to **TTL**.
+2. Press **Ctrl+Space** for suggestions. The editor highlights syntax and reports errors as you type. Search **Help → TTL Language Reference** for examples and details on supported, partially supported and unsupported commands.
+3. Check the selected terminal and click **Run**. You can run a draft without saving. Watch the terminal for transmitted commands, replies and the exit status.
+
+## Line endings and automation
+
+By default, `sendln` and a final CR in text follow the terminal’s line ending. On a CRLF session, a macro now sends the same terminator as a manual query. Select **Use script line endings** for exact bytes. Explicit LF, CRLF and `sendbinary` are preserved either way.
+
+Use Quick Files, `comport-zone run`, `files run` or REPL `/run` to repeat a check. Add `--ttl-raw-eol` to preserve script bytes for one run. See the [macro guide](https://github.com/shuky-shukrun/ComPort-Zone/blob/v1.1.0/docs/TERA_TERM.md) for examples and limitations.
+
+## Workspace fix
+
+Joining split panes now cancels pending updates to the closed pane's tab buttons.
+
+## Downloads and upgrading
+
+Choose the [Windows installer](https://github.com/shuky-shukrun/ComPort-Zone/releases/download/v1.1.0/ComPort_Zone-1.1.0-win64-setup.exe) or extract the entire [portable ZIP](https://github.com/shuky-shukrun/ComPort-Zone/releases/download/v1.1.0/ComPort_Zone-1.1.0-win64.zip). Existing CPZ scripts, settings and saved commands carry over. USBTMC still uses CPZ scripts and requires NI-VISA.
+
+Run only trusted macros. They can access files and launch programs with your Windows permissions.
+
+## Validation
+
+All 1,675 tests passed. They cover native macro execution, simulated serial devices, TCP and UDP loopback, and the bundled runtime. The [illustrated manual](https://github.com/shuky-shukrun/ComPort-Zone/blob/v1.1.0/docs/USER_MANUAL.md) and narrated walkthrough include a Tera Term example you can try without hardware. Jump to **06:50** in the video to follow along.
+
 # ComPort Zone v1.0.0 Release Notes
 
 Release date: 2026-12-27

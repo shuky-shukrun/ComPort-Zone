@@ -1,4 +1,4 @@
-# Target: python tools/media/demo_device.py (localhost TCP 5025, CRLF)
+# Target: python tools/media/demo_device.py --port 5026 (localhost TCP 5026, CRLF)
 @@expect-timeout 1500
 @@on-error stop
 SEND *IDN?

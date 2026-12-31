@@ -445,7 +445,7 @@ class Driver:
         dialog = self.modal("ConnectionSettingsDialog")
         self.choose(dialog.connection_type_combo, "TCP")
         self.type(dialog.lan_host_input, "127.0.0.1")
-        self.type(self.ui(dialog.lan_port_spin.lineEdit), "5025")
+        self.type(self.ui(dialog.lan_port_spin.lineEdit), "5026")
         self.choose(dialog.lan_line_ending_combo, "CRLF")
 
     def step_connect(self):
@@ -562,6 +562,33 @@ class Driver:
     def step_script_result(self):
         self.move(self.session.command_input, QPoint(650, 420))
         self.assert_rx("Completed 5 passing checks")
+
+    def step_ttl_draft(self):
+        self.menu("File", "New Command File")
+        self.macro = self.wait_for(self.window.current_command_file_editor)
+        # Keep temporary scripts and the folder shown in terminal output out of the user's profile.
+        drafts = LIVE / "Drafts"
+        drafts.mkdir(exist_ok=True)
+        self.ui(lambda: setattr(self.macro, "ttl_working_dir", drafts))
+        self.choose(self.macro.language_combo, "TTL")
+        self.type(self.macro.editor, "timeout = 2\nsendln '*IDN?'\nwaitln 'Demo'\nif result <> 1 setexitcode 11\nend")
+        self.wait_for(lambda: self.macro.is_ttl and self.macro.ttl_raw_eol.isVisible())
+        self.ui(lambda: self.window.grab().save(str(LIVE / "ttl-editor.png")))
+
+    def step_ttl_reference(self):
+        self.menu("Help", "TTL Language Reference...")
+        self.reference = self.modal("TtlReferenceDialog")
+        self.type(self.reference.search_input, "sendln")
+        self.wait_for(lambda: self.reference.name_label.text() == "sendln")
+
+    def step_ttl_run(self):
+        self.click(self.button(self.reference, "Close"))
+        self.move(self.macro.ttl_raw_eol)
+        self.pause(2)
+        self.move(self.macro.run_target_combo)
+        self.click(self.macro.run_button)
+        self.assert_rx("Tera Term macro finished.")
+        self.ui(lambda: self.window.grab().save(str(LIVE / "ttl-result.png")))
 
     def step_split(self):
         self.tab(self.editor)
@@ -680,11 +707,21 @@ class Driver:
         # handler and enter layout editing before slower typing has finished.
         line = self.ui(tile.spin.lineEdit)
         self.click(line)
-        self.key("Home", line)
-        self.key("Shift+End", line)
-        self.type(line, "15.0", replace=False, focus=False)
-        self.wait_for(lambda: tile.spin.cleanText() == "15.0")
-        self.key("Return", tile.spin)
+        # Select only the numeric part. A live readback can replace a selection
+        # between events, so verify the typed value before dispatching Return.
+        def enter_voltage():
+            tile.spin.setFocus()
+            line.setSelection(0, len(tile.spin.cleanText()))
+            self.recorder.event("type", text="15.0", widget=type(line).__name__)
+            QTest.keyClicks(line, "15.0")
+            if tile.spin.cleanText() != "15.0":
+                return False
+            self.recorder.key_hint = "Return"
+            self.recorder.key_until = self.recorder.now() + 1.5
+            self.recorder.event("key", sequence="Return")
+            QTest.keyClick(tile.spin, Qt.Key.Key_Return)
+            return True
+        self.wait_for(enter_voltage)
         self.wait_for(lambda: self.instrument.voltage == 15.0)
         self.wait_for(lambda: not self.panel.edit_layout_button.isChecked())
 
@@ -721,18 +758,18 @@ class Driver:
         assert self.ui(lambda: self.shell.exit_code) == 0
 
     def step_cli_query(self):
-        self.shell_command('comport-zone --no-color send "*IDN?" --host 127.0.0.1 --read-after 500')
+        self.shell_command('comport-zone --no-color send "*IDN?" --host 127.0.0.1 --tcp-port 5026 --read-after 500')
         self.wait_for(lambda: "DEMO-001" in self.shell.output.toPlainText())
 
     def step_cli_validate(self):
         self.shell_command("comport-zone --no-color validate examples/tutorial/first-check.cpz")
 
     def step_cli_run(self):
-        self.shell_command("comport-zone --no-color run examples/tutorial/first-check.cpz --host 127.0.0.1 --param COUNT=3 --non-interactive")
+        self.shell_command("comport-zone --no-color run examples/tutorial/first-check.cpz --host 127.0.0.1 --tcp-port 5026 --param COUNT=3 --non-interactive")
         self.wait_for(lambda: "Completed 3 passing checks" in self.shell.output.toPlainText())
 
     def step_cli_udp(self):
-        self.shell_command("comport-zone --no-color send ping --udp-host 127.0.0.1 --expect PONG")
+        self.shell_command("comport-zone --no-color send ping --udp-host 127.0.0.1 --udp-port 5026 --expect PONG")
         self.wait_for(lambda: "PONG" in self.shell.output.toPlainText())
 
     def step_return_app(self):
@@ -765,7 +802,7 @@ class ShellConsole(QDialog):
         self.output = QPlainTextEdit(self)
         self.output.setReadOnly(True)
         self.output.setFont(QFont("Consolas", 17))
-        self.output.setPlainText("Windows PowerShell\nLocal tutorial device: 127.0.0.1:5025\n")
+        self.output.setPlainText("Windows PowerShell\nLocal tutorial device: 127.0.0.1:5026\n")
         self.input = QLineEdit(self)
         self.input.setFont(QFont("Consolas", 17))
         self.input.setPlaceholderText("Enter a command")
@@ -886,7 +923,7 @@ def main():
         drawer_collapsed=False, drawer_width=275, terminal_font_size=14,
         control_panel_alert_sound=False,
         restored_tabs=[TerminalSessionState(title="Tutorial device", title_is_custom=True,
-                                            transport_kind="lan", lan=LanProfile(host="127.0.0.1", port=5025, line_ending="CRLF"))],
+                                            transport_kind="lan", lan=LanProfile(host="127.0.0.1", port=5026, line_ending="CRLF"))],
     )
     assert SettingsService(SettingsStore(settings_path)).save(settings)
     # Only the simulator is reachable from USBTMC scenes. Show one instrument.
@@ -894,7 +931,7 @@ def main():
     devices = [name for name in simulator.list_resources("USB?*::INSTR") if "0x2468" in name]
     assert len(devices) == 1
     with (
-        running_demo(5025) as (instrument, _),
+        running_demo(5026) as (instrument, _),
         patch("pyvisa.ResourceManager", return_value=simulator),
         patch.object(simulator, "list_resources", return_value=devices),
     ):
@@ -927,7 +964,10 @@ def main():
                 driver.ui(lambda: recorder.errors.append(error))
                 driver.ui(lambda: recorder.render().save(str(LIVE / "failed-step.png")))
             finally:
-                driver.ui(lambda: recorder.stop(sha256(WORK / "narration-manifest.json")))
+                driver.ui(lambda: recorder.stop("" if args.rehearse else sha256(WORK / "narration-manifest.json")))
+                # The isolated recording ends with a deliberately unsaved TTL tab.
+                # Hide the window before quitting to avoid an invisible save prompt.
+                driver.ui(window.hide)
                 driver.ui(lambda: QTimer.singleShot(0, app.quit))
         thread = threading.Thread(target=run, daemon=True)
         thread.start()

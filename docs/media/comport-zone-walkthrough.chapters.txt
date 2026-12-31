@@ -1,13 +1,14 @@
 00:00 Getting started
 00:18 Connect and communicate
-00:36 USBTMC instruments
+00:35 USBTMC instruments
 01:31 TCP terminal
 03:56 Reusable commands
-05:16 Repeatable command files
-06:51 Workspace shortcuts
-07:21 Live control panels
-09:42 Status and alerts
-10:29 Device controls
-11:48 Record measurements
-12:20 Command line automation
-13:27 Wrap up
+05:15 Repeatable command files
+06:50 Tera Term macros
+07:47 Workspace shortcuts
+08:17 Live control panels
+10:38 Status and alerts
+11:25 Device controls
+12:44 Record measurements
+13:16 Command line automation
+14:23 Wrap up

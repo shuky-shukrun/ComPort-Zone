@@ -1,6 +1,6 @@
 # ComPort Zone User Manual
 
-**English edition | ComPort Zone 1.0.0 | Reviewed 2026-12-27**
+**English edition | ComPort Zone 1.1.0 | Reviewed 2026-12-31**
 
 ComPort Zone is a Windows terminal and automation workbench for serial devices,
 TCP and UDP endpoints, and USBTMC instruments. Use it to inspect a device, keep useful
@@ -10,9 +10,9 @@ application and command-line interface share settings and command files.
 Start with the first-session tutorial below. It uses a simulated instrument on
 your own PC, so you can follow it without a COM port or physical device.
 
-The [narrated tutorial](https://github.com/shuky-shukrun/ComPort-Zone/releases/download/v1.0.0/comport-zone-walkthrough.mp4),
+The [narrated tutorial](https://github.com/shuky-shukrun/ComPort-Zone/releases/download/v1.1.0/comport-zone-walkthrough.mp4),
 [captions](media/comport-zone-walkthrough.srt), and
-[printable manual](https://github.com/shuky-shukrun/ComPort-Zone/releases/download/v1.0.0/comport-zone-user-manual.pdf)
+[printable manual](https://github.com/shuky-shukrun/ComPort-Zone/releases/download/v1.1.0/comport-zone-user-manual.pdf)
 accompany this guide. The video starts with a simulated USBTMC instrument,
 then switches to the local TCP and UDP device from Section 2. To follow along
 with the local server, skip to the **TCP terminal** chapter.
@@ -41,8 +41,8 @@ Run it and follow its prompts. For the portable edition, extract the entire ZIP
 to a writable folder, keeping the application and its bundled files together.
 Launch the ComPort Zone executable in that folder.
 
-The packaged application includes its Python runtime. You do not need to install
-Python to use the desktop app. Running the optional tutorial device from source
+The packaged application includes Python and the Tera Term macro runtime.
+Running the optional tutorial device from source
 does require Python, as described in the next chapter.
 
 To upgrade, close the app and run the newer installer. Settings are kept in your
@@ -58,30 +58,31 @@ the repository folder in PowerShell:
 ```
 
 The setup script creates the development environment and installs dependencies.
+To run TTL macros from source, also run `.\scripts\install_ttl_runtime.ps1` once.
 The release number in this manual identifies the interface used for its images.
 
 ## 2. Your first session, without hardware
 
 ### Prepare the tutorial device
 
-Download the [source ZIP](https://github.com/shuky-shukrun/ComPort-Zone/archive/refs/tags/v1.0.0.zip) and extract it, or clone the repository. In PowerShell, change to its folder and
+Download the [source ZIP](https://github.com/shuky-shukrun/ComPort-Zone/archive/refs/tags/v1.1.0.zip) and extract it, or clone the repository. In PowerShell, change to its folder and
 start the demonstration instrument:
 
 ```powershell
-python tools/media/demo_device.py
+python tools/media/demo_device.py --port 5026
 ```
 
 This script needs only Python's standard library. It prints
-`Tutorial device: TCP + UDP 127.0.0.1:5025`. Leave that terminal open.
+`Tutorial device: TCP + UDP 127.0.0.1:5026`. Leave that terminal open.
 The device listens only on localhost. Its measurements are simulated.
-Stop it with **Ctrl+C** when you finish. If port 5025 is in use, start it with
-`--port 5026` and use that port in the application and CLI examples.
+Stop it with **Ctrl+C** when you finish. If port 5026 is in use, start it with
+`--port 5027` and use that port in the application and CLI examples.
 
 ### Connect and identify
 
 1. Launch ComPort Zone. Create a terminal tab with **Ctrl+T** if needed.
 2. Open **Connection Settings** for the tab.
-3. Choose **TCP**, host **127.0.0.1**, port **5025**, and line ending **CRLF**.
+3. Choose **TCP**, host **127.0.0.1**, port **5026**, and line ending **CRLF**.
 4. Accept the dialog and connect. The connection indicator should become green.
 5. Click the terminal's **TX>** prompt, type `*IDN?`, and press **Enter**.
 
@@ -284,6 +285,43 @@ wait; `@@on-error continue` deliberately permits the run to continue after a
 failed step. Use that option only when continuing is appropriate to your check.
 See [Command-file scripting](COMMAND_FILES.md) for the full language and examples.
 
+### Run a Tera Term macro
+
+The Windows installer and portable ZIP include the Tera Term macro runtime.
+You can use a serial, TCP or UDP session. USBTMC requires a CPZ script.
+Run only macros you trust. A macro can access local files and run programs
+with your Windows permissions.
+
+1. Connect to the tutorial TCP device from Section 2.
+2. Choose **+ → New Command File** and set **Language** to **TTL**.
+3. Type the example below. Press **Ctrl+Space** for completions or open
+   **Help → TTL Language Reference** to check command support and examples.
+4. Choose the tutorial terminal in **Send to**. Leave **Use script line endings**
+   unchecked and click **Run**. The editor can run a draft before you save it.
+
+```text
+timeout = 2
+sendln '*IDN?'
+waitln 'Demo'
+if result <> 1 setexitcode 11
+end
+```
+
+![A TTL draft with a connected TCP target and the line ending option beside Run](media/tutorial-ttl-editor.png)
+
+Look for **CRLF (session)**, the identity reply containing **Demo**, and the
+completion message. If the expected line does not arrive within two seconds,
+this example returns code 11. The macro chooses that code.
+
+By default, `sendln` and a final CR (`#13`) in text follow the selected
+terminal. Check **Use script line endings** to keep the macro's bytes.
+Then `sendln` sends CR. A session set to **None** also keeps CR.
+Explicit LF, CRLF and `sendbinary` data pass through unchanged.
+
+Use **Working folder** for relative includes and logs in a draft. Save as
+`.ttl` to reuse the macro. See [Tera Term macros](TERA_TERM.md) for the
+supported operations, source installation and troubleshooting.
+
 ## 7. Monitor and control with a Control Panel
 
 ### Import the tutorial panel
@@ -380,12 +418,12 @@ Keep the tutorial device running in another terminal.
 
 ```powershell
 comport-zone send "*IDN?" --host 127.0.0.1 `
-  --tcp-port 5025 --line-ending CRLF --read-after 500
+  --tcp-port 5026 --line-ending CRLF --read-after 500
 comport-zone validate examples/tutorial/first-check.cpz
 comport-zone run examples/tutorial/first-check.cpz `
-  --host 127.0.0.1 --tcp-port 5025 --line-ending CRLF `
+  --host 127.0.0.1 --tcp-port 5026 --line-ending CRLF `
   --param COUNT=3 --non-interactive
-comport-zone send ping --udp-host 127.0.0.1 --udp-port 5025 --expect PONG
+comport-zone send ping --udp-host 127.0.0.1 --udp-port 5026 --expect PONG
 ```
 
 To identify a physical USBTMC instrument, replace the example name below
@@ -408,6 +446,14 @@ an EXPECT/response-check failure; **12** means a missing parameter; **13** means
 a command-file parse error. Use `--non-interactive` and provide required
 parameters in unattended runs. Avoid opening a COM port in both GUI and CLI
 simultaneously. See the [CLI reference](CLI_REFERENCE.md) for all flags and codes.
+
+### Run a saved macro from PowerShell
+
+Save the example in Section 6 as `probe.ttl`. With the tutorial device running,
+use `comport-zone run probe.ttl --host 127.0.0.1 --tcp-port 5026 --line-ending CRLF`.
+For exact script bytes, append `--ttl-raw-eol`. The same switch works with
+`files run` and REPL `/run`. Use the editor for TTL diagnostics. CLI
+`validate` and CPZ parameters apply to CPZ scripts.
 
 ## 10. Settings, backups, and sharing
 
@@ -450,6 +496,7 @@ or newer release rather than stripping version fields.
 | Port busy or access denied | Disconnect other tabs and close other programs that own the port |
 | Connected, but no reply | Verify endpoint, device command, line ending, flow control, and firmware state; some writes are intentionally silent |
 | Garbled serial text | Match baud, data bits, parity, stop bits, and the device's encoding |
+| Manual queries work but a TTL macro times out | Compare the reported line ending with the terminal. Uncheck **Use script line endings** to match manual sends. Check the expected reply and timeout. |
 | TCP connection refused | Start the target server and confirm its host/port; for this tutorial, keep demo_device.py running |
 | UDP is green but nothing answers | Confirm target address, port, datagram format, and reply support; UDP has no remote handshake |
 | Raw hex command gets no reply | Include any required framing/terminator bytes; Hex Bytes adds no text line ending |

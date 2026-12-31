@@ -6,7 +6,7 @@
 
 Connect to COM ports, TCP and UDP endpoints, and USBTMC instruments, watch traffic in a structured terminal, fire off saved commands, and run repeatable command files — in an IDE-style desktop app or a matching headless CLI.
 
-![Version](https://img.shields.io/badge/version-1.0.0-3aa675)
+![Version](https://img.shields.io/badge/version-1.1.0-3aa675)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D6)
 ![Python](https://img.shields.io/badge/python-3.12%2B-3776AB)
 ![UI](https://img.shields.io/badge/UI-PySide6-41cd52)
@@ -159,6 +159,8 @@ comport-zone
 Both the Windows installer and portable ZIP include the official runtime for [Tera Term macros (`.ttl`)](docs/TERA_TERM.md). You can run macros offline without installing Tera Term. For source or Python installations, run `.\scripts\install_ttl_runtime.ps1` once.
 
 Choose **+ → New Command File**, switch **Language** to **TTL**, select a connected terminal and click **Run** to try a macro without saving. For a saved file, you can also use `comport-zone run file.ttl --host 127.0.0.1 --tcp-port 5025`. ComPort Zone owns the connection and displays TX/RX.
+
+Press **Ctrl+Space** for suggestions and search **Help → TTL Language Reference** for command support. On serial, TCP and UDP, `sendln` uses the terminal's line ending by default. Select **Use script line endings** or pass `--ttl-raw-eol` to keep the macro's exact bytes. See the [hands-on example](docs/USER_MANUAL.md#run-a-tera-term-macro). Run only trusted macros because they can access files and launch programs.
 
 The editor [highlights TTL, offers autocomplete and checks for common mistakes](docs/TERA_TERM.md#editing-macros) even without the runtime. Type two characters or press **Ctrl+Space** for suggestions and **Tab** to accept. Hover over an underline to see a syntax error, warning or CPZ compatibility note.
 

@@ -4,6 +4,28 @@ All notable changes to ComPort Zone are documented here.
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-31
+
+### Added
+
+- Run trusted Tera Term macros on a connected serial, TCP or UDP terminal. Both Windows downloads include the macro runtime.
+- Write and run unsaved TTL drafts. The editor highlights syntax, checks for errors and suggests completions. Search **Help → TTL Language Reference** for examples and command support.
+- Run macros from Quick Files, the CLI and the REPL. Select **Use script line endings** or pass `--ttl-raw-eol` to preserve the script's bytes.
+- Follow a new Tera Term chapter in the illustrated manual and narrated walkthrough.
+
+### Changed
+
+- The command file editor offers a language selector for new drafts. Existing CPZ scripts keep their behavior.
+- TTL text ending in CR, including `sendln`, follows the selected terminal's line ending by default. Explicit LF, CRLF and binary writes are preserved.
+
+### Fixed
+
+- Joining split panes cancels any pending button layout for the closed pane.
+
+### Tests
+
+- Added Windows native macro tests, simulated serial and network checks, editor and CLI coverage, and runtime verification for the installer and portable ZIP.
+
 ## 1.0.0 - 2026-12-27
 
 ### Added

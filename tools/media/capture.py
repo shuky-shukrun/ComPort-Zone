@@ -56,7 +56,7 @@ def main() -> None:
     with (ROOT / "examples/tutorial/quick-commands.csv").open(newline="") as stream:
         for index, row in enumerate(csv.DictReader(stream)):
             commands.append(QuickCommand(id=f"tutorial-{index}", favorite=index < 3, **row))
-    with running_demo(5025) as (_, port):
+    with running_demo(5026) as (_, port):
         profile = LanProfile(host="127.0.0.1", port=port, line_ending="CRLF")
         settings = AppSettings(
             check_for_updates_on_launch=False,
@@ -101,7 +101,7 @@ def main() -> None:
             wait()
             capture("overview")
             # Display the documented stable demo endpoint, not the ephemeral capture port.
-            dialog = ConnectionSettingsDialog(LanProfile(host="127.0.0.1", port=5025, line_ending="CRLF"), [], window)
+            dialog = ConnectionSettingsDialog(LanProfile(host="127.0.0.1", port=5026, line_ending="CRLF"), [], window)
             dialog.show()
             capture("connection", dialog)
             dialog.close()

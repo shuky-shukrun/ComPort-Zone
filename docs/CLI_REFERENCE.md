@@ -309,6 +309,8 @@ x64. The same dispatch applies to `files run` and REPL `/run`. Use a serial,
 raw TCP or UDP session. The native engine handles waits and timeouts.
 CPZ parameter substitution is unavailable for TTL. For a local test, start
 `python resources/tcp_echo_server.py` and run the following in another console.
+This echo server uses port 5025. The [manual's simulator](USER_MANUAL.md#2-your-first-session-without-hardware)
+uses port 5026 and answers instrument queries.
 
 ```powershell
 comport-zone run resources/echo.ttl --host 127.0.0.1 --tcp-port 5025 --non-interactive
