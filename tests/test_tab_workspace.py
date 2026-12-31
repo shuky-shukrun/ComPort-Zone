@@ -1,6 +1,6 @@
 import unittest
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtWidgets import QApplication, QTabBar, QTabWidget, QWidget
 
 from ComPort_Zone.models import SerialProfile, TerminalSessionState
@@ -88,6 +88,23 @@ class TabWorkspaceControllerTests(unittest.TestCase):
             save_settings=lambda: save_calls.append("save"),
         )
         return controller, added_sessions, save_calls, confirm_calls
+
+    def test_pending_tab_layout_is_cancelled_when_split_pane_is_deleted(self) -> None:
+        calls = []
+
+        class Pane(TerminalTabWidget):
+            def _position_tab_buttons(self):
+                calls.append("layout")
+
+        pane = Pane()
+        pane._schedule_tab_button_layout()
+        self.qt.processEvents()
+        self.assertEqual(calls, ["layout"])
+        pane._schedule_tab_button_layout()
+        pane.deleteLater()
+        self.qt.sendPostedEvents(pane, QEvent.Type.DeferredDelete)
+        self.qt.processEvents()
+        self.assertEqual(calls, ["layout"])
 
     def test_lookup_helpers_return_typed_tabs(self) -> None:
         tabs = QTabWidget()

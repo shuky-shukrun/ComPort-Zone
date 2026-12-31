@@ -54,6 +54,11 @@ class TerminalTabWidget(QTabWidget):
         # Named so the QSS can hide the native scroll arrows (QTabBar::scroller) for
         # just this tab strip — overflow is surfaced through the ⋯ menu instead.
         self.setObjectName("sessionTabs")
+        # A split pane can disappear before the queued layout runs. Owning the
+        # timer cancels pending work with the pane and coalesces resize events.
+        self._layout_timer = QTimer(self)
+        self._layout_timer.setSingleShot(True)
+        self._layout_timer.timeout.connect(self._position_tab_buttons)
         # Scroll buttons keep the tab bar's minimum width tiny (≈ one tab) regardless
         # of tab count, so a crowded strip never forces the window wider. The native
         # arrows themselves are hidden in QSS; the ⋯ overflow menu replaces them.
@@ -126,7 +131,7 @@ class TerminalTabWidget(QTabWidget):
         return super().eventFilter(watched, event)
 
     def _schedule_tab_button_layout(self) -> None:
-        QTimer.singleShot(0, self._position_tab_buttons)
+        self._layout_timer.start(0)
 
     def _tabs_overflowing(self) -> bool:
         """True when the tabs' natural width exceeds the room left after the + button.
